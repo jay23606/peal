@@ -119,7 +119,9 @@ assistant answers within 90, so the tunnel needs no timeout of its own.
 
 Run each with `--limit production` or `--limit sandbox` (`--limit uptime` for
 `bootstrap.yml` on the uptime server), and `site.yml` and `uptime.yml` with
-`--check --diff` first. `release.yml` has no dry run.
+`--check --diff` first. `release.yml` has no dry run of its own; in check
+mode it says what it would publish on GitHub and post on Peal's accounts,
+and publishes nothing.
 
 ### On the server
 
@@ -272,7 +274,9 @@ is the way past 3,000 users.
 ## Run the playbooks
 
 You need [uv](https://docs.astral.sh/uv/), `cloudflared` (`brew install
-cloudflared`), Git, and Docker with Buildx, which builds the images for the
+cloudflared`), Git, Bun with this repository's dependencies installed
+(`bun install --frozen-lockfile`), and, to release production, the GitHub CLI
+signed in ([The changelog](#the-changelog)), and Docker with Buildx, which builds the images for the
 servers' architecture: each server's own, from its facts (`linux/amd64` on
 x86 servers, `linux/arm64` on Arm ones), unless `peal_image_platform` names
 another in the inventory or with `-e`. Docker Desktop and OrbStack emulate
@@ -298,6 +302,9 @@ server:
 - the secrets the server generates, and the swap file's creation;
 - Docker Engine's pins, and the platform images are built for;
 - the release's steps on Postgres, run against its image;
+- the app's GitHub release and the posts of its changelog entries, on a
+  synthetic repository with stand-ins for `gh` and for Peal's API (skipped
+  without Bun);
 - the uptime server: its checks against each environment's host names, then
   Gatus and Caddy run with the configuration Ansible renders, on a network
   that reaches nothing outside, to show that Gatus loads it and takes a
@@ -851,7 +858,9 @@ server:
    through the tunnel. Where the blog runs, its health check
    (`/_emdash/api/health`) is one of the checks: a blog that does not start
    fails the release of the whole stack, the app's included, until it is
-   fixed or the flag is turned off.
+   fixed or the flag is turned off;
+6. on production alone, GitHub gets the app's release, and Peal's own
+   accounts the changelog entries it ships ([The changelog](#the-changelog)).
 
 A service's mounts name `/srv/peal/current/…`, which reads the same
 whatever release it points at, so Compose alone would keep a service on
@@ -864,7 +873,9 @@ service carries its hash as a label, so Compose recreates the services
 whose files changed, and those alone. A second release of the same commit
 changes nothing, and a roll-back brings the older files back.
 
-Release the sandbox first. To roll back, release the previous commit; on
+Release the sandbox first. To roll back, release the previous commit (in
+production, a commit the newest app release holds gets no GitHub release,
+discussion or post: [The changelog](#the-changelog)); on
 a server that bills, after a release whose catalogue moved a lookup key,
 then give Stripe the previous release's catalogue too
 ([Stripe catalogue](#stripe-catalogue)). Never roll back past
@@ -889,6 +900,91 @@ asking a poll dealt with.
 Every container of the stack runs on a read-only file system, writing only
 to its volumes and to small tmpfs mounts, and none gains privileges it was
 not started with.
+
+### The changelog
+
+Each production release that runs publishes a GitHub release of the app,
+opens its discussion in the repository's Announcements category, and posts
+each changelog entry it ships on Peal's own accounts
+(`peal_release_github`, on in `group_vars/production` alone; the sandbox
+never publishes). `gh` publishes as the operator, signed in on the machine
+running Ansible: nothing new goes on the server, and no token is in the
+repository. You need Bun, which runs the generator, and `gh auth login`
+with an account that may push to the repository, which `release.yml`
+checks before it changes anything.
+
+- The name is the day it ships, in UTC: `v2026.11.16`, then
+  `v2026.11.16.2`, `.3`… for the next ones that day, which a version sort
+  (`git tag --sort=v:refname`) puts after the first. The SDKs keep their
+  own tags (`sdk-<language>-v…`, `packages/peal-sdk/go/v…`), which the
+  pattern never matches.
+- The notes open on the release's highlights: the changelog entries
+  (`packages/peal-site/src/content/changelog/en/`) its commit holds that no
+  earlier release shipped, by slug, each its title, linking to its place on
+  `https://peal.social/changelog#<slug>`, and its summary. Under them come
+  the pull requests on the commit's first-parent line that no earlier
+  release holds, by their titles (`feat`, `fix`, `perf`, and `security` or
+  a `security` scope), each linked to its pull request, without the
+  work-package code that may end a title (`(U4)`) and without the pull
+  requests labelled `no-changelog`, which `release.yml` reads with `gh`. A
+  release after a roll-back, or a hotfix branched from an older release,
+  so lists only what is new. The first release, with no tag before it, has
+  every entry as its highlights and, in place of the pull requests, the
+  summary written by hand in
+  `packages/peal-site/src/changelog/first-release.ts`. The generator is
+  the site's (`packages/peal-site/src/changelog`, run as
+  `packages/peal-site/scripts/changelog.ts`). From the repository root,
+  after `git fetch --tags`, `bun packages/peal-site/scripts/changelog.ts
+  notes` shows what the next release would hold, and `… merged` lists every
+  pull request merged since the last one, to write its entries from.
+- The site is built into the images before the release runs, so
+  `release.yml` names the release first and writes the releases, this one
+  in them, into the checkout (`packages/peal-site/changelog.json`), from
+  which the site's changelog links each entry to the release that shipped
+  it. The sandbox's site gets the releases tagged so far.
+- The release is named when the run starts, and its images carry that
+  name. The run records the day it named the release after
+  (`.ansible/release/days/<commit>`), so a run of the same commit on a
+  later day, after a deploy that failed, keeps the name its images have,
+  as long as a release on that day still sorts after every app tag.
+- Once GitHub has the release, each entry with a `post` goes out at once
+  on Peal's accounts through Peal's API
+  (`peal_release_changelog_api_url`, production's by default): its post, a
+  space and its link, one request per channel `peal_release_changelog_targets`
+  names, so a channel that refuses it keeps none of the others from getting
+  it. The targets are channel ids of Peal's own workspace, on platforms
+  that take text alone (X, Bluesky, Mastodon, Threads, LinkedIn; never one
+  that needs media, as Instagram or YouTube do); keep them off Git, in
+  `host_vars/peal-production/local.yml`. `nx run peal-site:test` checks each
+  entry's post against every such platform's length. The API key is
+  `peal_release_changelog_api_key` in production's vault: a key of Peal's
+  own workspace, with `post:schedule` and `channel:read`. It stays on the
+  machine running Ansible, is never printed, and is no credential of the
+  server. The workspace must not ask for approvals, or the posts wait for
+  one. Without the key or the targets, nothing is posted, and the release
+  says so. A post Peal does not confirm is reported with the entry, the
+  channel and the answer's status, and never fails the release. Peal
+  refused it when the status is 4xx: post it by hand. With no answer (-1)
+  or a server error (5xx), Peal may have made it: look at the workspace's
+  posts first, or send the same request within 24 hours with the
+  `Idempotency-Key` the message names, which makes no second post.
+- Once only. The release fetches the app's tags first. A commit an app tag
+  names keeps that tag, a release GitHub has already is left alone, and the
+  entries are posted only by the run that publishes the release, each
+  request with an `Idempotency-Key` named after the entry and the channel
+  (`changelog-<slug>-<channel>`), so running `release.yml` again publishes
+  and posts nothing. A run that stopped after the deploy but before GitHub
+  had the release publishes it and posts the entries when it is run again.
+  A run that stopped between the two (GitHub has the release, the posts
+  were not sent) never posts them: send each with its `Idempotency-Key`, as
+  above. Check mode publishes and posts nothing, and says what it would,
+  the key and the targets included. A commit the newest release holds,
+  such as a roll-back to one never released, is deployed with no GitHub
+  release, no discussion and no post, and the run says so; the next
+  release after it lists what is new since the newest one.
+
+Discord's #changelog gets each release from the repository's own webhook:
+nothing here sends it.
 
 ### The blog
 
@@ -1751,6 +1847,7 @@ A second run of `site.yml` reports no change:
 it builds and uploads nothing (the images are on the server), creates no
 Bluesky key (one is in `secrets.env`), leaves the database passwords alone
 (each is accepted, over the network as the server signs in), moves no
-object to the server's role (it owns them all already), and
-Compose recreates nothing. What it reads of the running containers is their
+object to the server's role (it owns them all already), publishes no
+second GitHub release and posts no entry again (the commit's tag and
+release are there), and Compose recreates nothing. What it reads of the running containers is their
 image and settings' hash, never their environment, which holds secrets.
