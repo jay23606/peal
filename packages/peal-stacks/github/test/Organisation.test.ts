@@ -20,6 +20,7 @@ describe("the GitHub stack", () => {
       assert.deepStrictEqual(
         recorded.map(({ type, id }) => `${type} ${id}`).toSorted(),
         [
+          "GitHub.Environment Release",
           "GitHub.Repository HomebrewTap",
           "GitHub.Ruleset HomebrewTapMain",
           "GitHub.Variable CliNpm",
@@ -70,21 +71,36 @@ describe("the GitHub stack", () => {
     })
   );
 
-  it.effect("turns the command line's npm publishing on only when told", () =>
+  it.effect("lets only main release, after its reviewer approves", () =>
     Effect.gen(function* () {
-      const off = byId((yield* record()).recorded, "CliNpm");
-      const on = byId(
-        (yield* record({ ...gitHubSettings, cliNpm: "on" })).recorded,
+      const { recorded } = yield* record();
+      const release = byId(recorded, "Release");
+
+      assert.deepInclude(release?.props, {
+        owner: "peal-social",
+        repository: "peal",
+        name: "release",
+        reviewers: { users: ["maximebrmd"] },
+        deploymentBranchPolicy: { customBranchPolicies: ["main"] },
+      });
+    })
+  );
+
+  it.effect("publishes the command line to npm, @peal-social/cli having its trusted publisher", () =>
+    Effect.gen(function* () {
+      const on = byId((yield* record()).recorded, "CliNpm");
+      const off = byId(
+        (yield* record({ ...gitHubSettings, cliNpm: "off" })).recorded,
         "CliNpm"
       );
 
-      assert.deepInclude(off?.props, {
+      assert.deepInclude(on?.props, {
         owner: "peal-social",
         repository: "peal",
         name: "CLI_NPM",
-        value: "off",
+        value: "on",
       });
-      assert.deepInclude(on?.props, { value: "on" });
+      assert.deepInclude(off?.props, { value: "off" });
     })
   );
 });
