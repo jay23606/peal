@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 
 import { ComposerScreen } from "#components/posts/composer-screen.tsx";
 import { routing } from "#i18n/routing.ts";
-import { viewerOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
-// Opens a post of the workspace in the composer.
+// Opens a post of the workspace: a draft, a scheduled post or one that
+// waits in the composer, one that went out in its detail.
 const PostPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/posts/[postId]">) => {
@@ -16,13 +17,13 @@ const PostPage = async ({
     notFound();
   }
 
-  const { membership, userId } = await viewerOf(locale, workspaceId);
+  const { me, membership } = await viewerOf(locale, workspaceId);
 
   return (
     <ComposerScreen
       permissions={membership.permissions}
-      userId={userId}
       postId={postId}
+      userId={me.user.id}
       workspaceId={membership.id}
     />
   );

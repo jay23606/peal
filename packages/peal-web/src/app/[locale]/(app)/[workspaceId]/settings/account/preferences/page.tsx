@@ -1,46 +1,37 @@
-import { Option } from "effect";
 import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
 import { SettingsCard } from "peal-ui/components/settings";
 
-import { currentUser } from "#auth/session.ts";
 import { LanguageRow } from "#components/account/language-form.tsx";
 import { TimeFormatRow } from "#components/account/time-format-form.tsx";
 import { ConsentSetting } from "#components/measurement/consent-controls.tsx";
 import { SettingsGroup } from "#components/settings/settings-group.tsx";
-import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // How Peal reads for the signed-in person, in every workspace's settings:
-// their language, how this browser writes times, and, where the web app
-// measures, whether it may link what they do to them. Each applies as it
-// is chosen.
+// their language and how this browser writes times, each applied as it is
+// chosen, and whether the web app may link what they do to them
+// (`ConsentSetting`, which renders nothing where the app does not measure
+// them).
 const PreferencesPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/settings/account/preferences">) => {
-  const { locale } = await params;
+  const { locale, workspaceId } = await params;
 
   if (!hasLocale(routing.locales, locale)) {
     notFound();
   }
 
-  const me = await currentUser();
-
-  if (Option.isNone(me)) {
-    return redirect({ href: "/login", locale });
-  }
-
-  const measured =
-    me.value.browserAnalytics !== null &&
-    me.value.browserAnalytics !== undefined;
+  const { me } = await viewerOf(locale, workspaceId);
 
   return (
     <SettingsGroup>
       <SettingsCard>
-        <LanguageRow saved={me.value.user.locale} />
+        <LanguageRow saved={me.user.locale} />
         <TimeFormatRow />
-        {measured ? <ConsentSetting /> : null}
+        <ConsentSetting />
       </SettingsCard>
     </SettingsGroup>
   );

@@ -9,12 +9,13 @@ import { SplitDetail } from "#components/shell/frame-view.tsx";
 import { Link } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
 import { inboxStateOfParams, withInboxQuery } from "#inbox/inbox-query.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
-// One location's reviews, for members who may read them
-// (engagement:read). Answering takes engagement:reply.
+// One location's reviews (`threadId` is the location's social account),
+// for members who may read the inbox (inbox:read). Answering takes
+// inbox:reply.
 const InboxReviewsPage = async ({
   params,
   searchParams,
@@ -26,18 +27,16 @@ const InboxReviewsPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
-  const may = new Set(membership.permissions);
+  const { membership } = await viewerOf(locale, workspaceId);
 
-  if (!may.has("engagement:read")) {
+  if (!membership.permissions.includes("inbox:read")) {
     notFound();
   }
 
   const t = await getTranslations("InboxReviews");
 
-  // On a phone, back to the list as it was beside the item.
   const back = withInboxQuery(
-    workspacePath(membership.slug, "/inbox"),
+    workspacePath(membership.id, "/inbox"),
     inboxStateOfParams(query)
   );
 
@@ -56,8 +55,8 @@ const InboxReviewsPage = async ({
       title={t("thread.pageName")}
     >
       <ReviewScreen
-        mayReply={may.has("engagement:reply")}
-        threadId={threadId}
+        mayReply={membership.permissions.includes("inbox:reply")}
+        socialAccountId={threadId}
         workspaceId={membership.id}
       />
     </SplitDetail>

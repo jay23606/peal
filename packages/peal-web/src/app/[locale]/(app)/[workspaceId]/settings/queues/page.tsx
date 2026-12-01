@@ -3,13 +3,13 @@ import { notFound } from "next/navigation";
 
 import { QueuesSettings } from "#components/queues/queues-settings.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // A workspace's queues, for members who may read its posts and its
-// channels. Adding, changing or deleting one takes post:update; moving its
-// waiting posts onto its slots, post:schedule. The list's heading says what
-// a queue is, and to those who may only read, why they cannot change one.
+// channels. Adding, changing or deleting one takes post:update. The list's
+// heading says what a queue is, and to those who may only read, why they
+// cannot change one.
 const QueuesPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/settings/queues">) => {
@@ -19,10 +19,10 @@ const QueuesPage = async ({
     notFound();
   }
 
-  const workspace = await membershipOf(locale, workspaceId);
+  const { membership: workspace } = await viewerOf(locale, workspaceId);
   const may = new Set(workspace.permissions);
 
-  if (!(may.has("post:read") && may.has("channel:read"))) {
+  if (!(may.has("post:read") && may.has("social-accounts:read"))) {
     notFound();
   }
 

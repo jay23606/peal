@@ -5,27 +5,30 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Button } from "peal-ui/components/button";
 
-import { currentUser } from "#auth/session.ts";
 import { MessageScreen } from "#components/inbox/message-screen.tsx";
 import { SplitDetail } from "#components/shell/frame-view.tsx";
 import { Link } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
-import { inboxStateOfParams, withInboxQuery } from "#inbox/inbox-query.ts";
-import { membershipOf } from "#posts/membership.ts";
+import {
+  conversationIdOf,
+  inboxStateOfParams,
+  withInboxQuery,
+} from "#inbox/inbox-query.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // The page's query: `cursor` names a page of older messages.
 const QuerySchema = Schema.Struct({ cursor: Schema.optional(Schema.String) });
 
 // One conversation, for members who may read direct messages
-// (engagement:readMessages). Answering takes engagement:message.
+// (messages:read). Answering, marking it read and settling a message in
+// doubt take messages:send.
 const InboxConversationPage = async ({
   params,
   searchParams,
 }: PageProps<"/[locale]/[workspaceId]/inbox/messages/[conversationId]">) => {
   const { conversationId, locale, workspaceId } = await params;
-
   const query = await searchParams;
 
   const cursor = Schema.decodeUnknownOption(QuerySchema)(query).pipe(
@@ -37,24 +40,18 @@ const InboxConversationPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { membership } = await viewerOf(locale, workspaceId);
   const may = new Set(membership.permissions);
 
-  if (!may.has("engagement:readMessages")) {
+  if (!may.has("messages:read")) {
     notFound();
   }
 
   const t = await getTranslations("InboxMessages");
 
-  // Staff acting as the member get none of a person's 7 days.
-  const byHand = Option.exists(
-    await currentUser(),
-    ({ impersonatedBy }) => impersonatedBy === null
-  );
-
   // On a phone, back to the list as it was beside the item.
   const back = withInboxQuery(
-    workspacePath(membership.slug, "/inbox"),
+    workspacePath(membership.id, "/inbox"),
     inboxStateOfParams(query)
   );
 
@@ -73,10 +70,9 @@ const InboxConversationPage = async ({
       title={t("thread.pageName")}
     >
       <MessageScreen
-        byHand={byHand}
-        conversationId={conversationId}
+        conversationId={conversationIdOf(conversationId)}
         cursor={cursor}
-        mayAnswer={may.has("engagement:message")}
+        mayAnswer={may.has("messages:send")}
         workspaceId={membership.id}
       />
     </SplitDetail>

@@ -1,0 +1,98 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
+import * as AuditLogs from "peal-contract/AuditLogsGroup";
+import * as AnalyticsRange from "peal-domain-analytics/Range";
+import { retentionPeriods } from "peal-contract/data-processing";
+import * as ShortLinks from "peal-contract/ShortLinksGroup";
+import * as AnalyticsRetention from "peal-domain-analytics/Retention";
+import * as LegalRetention from "peal-domain-legal/Retention";
+import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
+import * as AuditLogList from "peal-domain-audit-logs/List.query";
+import { retentionDays } from "peal-domain-audit-logs/Retention";
+import { UserId } from "peal-domain-shared/User.id";
+import * as ClickRange from "peal-domain-short-links/Clicks/ClickRange";
+import * as ShortLinkList from "peal-domain-short-links/Clicks/List.query";
+import * as Schema from "effect/Schema";
+
+// peal-contract depends on no model, so what it promises repeats what
+// the models do. Each value here is declared in both: this file is where the
+// two must agree, and the list of what the public API repeats of the domain.
+describe("the contract keeps the models' promises", () => {
+  it("the short links' limits", () => {
+    expect({
+      defaultShortLinkPageSize: ShortLinks.defaultShortLinkPageSize,
+      maxShortLinkPageSize: ShortLinks.maxShortLinkPageSize,
+      defaultClickRangeDays: ShortLinks.defaultClickRangeDays,
+      maxClickRangeDays: ShortLinks.maxClickRangeDays,
+    }).toStrictEqual({
+      defaultShortLinkPageSize: ShortLinkList.defaultPageSize,
+      maxShortLinkPageSize: ShortLinkList.maxPageSize,
+      defaultClickRangeDays: ClickRange.defaultClickRangeDays,
+      maxClickRangeDays: ClickRange.maxClickRangeDays,
+    });
+  });
+
+  it("the analytics export's range", () => {
+    expect(AnalyticsExport.maxExportRangeDays).toBe(AnalyticsRange.maxRangeDays);
+  });
+
+  it("the audit logs' limits and retention", () => {
+    expect({
+      defaultAuditLogPageSize: AuditLogs.defaultAuditLogPageSize,
+      maxAuditLogPageSize: AuditLogs.maxAuditLogPageSize,
+      auditLogRetentionDays: AuditLogs.auditLogRetentionDays,
+      maxActorFilterLength: AuditLogs.maxActorFilterLength,
+      maxActionFilterLength: AuditLogs.maxActionFilterLength,
+    }).toStrictEqual({
+      defaultAuditLogPageSize: AuditLogList.defaultPageSize,
+      maxAuditLogPageSize: AuditLogList.maxPageSize,
+      auditLogRetentionDays: retentionDays,
+      maxActorFilterLength: AuditLogList.maxActorFilterLength,
+      maxActionFilterLength: AuditLogList.maxActionFilterLength,
+    });
+  });
+
+  it("the legal model's retention periods are the registry's", () => {
+    const { registryEntry, retention } = LegalRetention;
+    expect({
+      [registryEntry.identity]: retention.identity,
+      [registryEntry.account]: retention.account,
+      [registryEntry.connections]: retention.connections,
+      [registryEntry.requests]: retention.requests,
+    }).toStrictEqual({
+      legalIdentity: retentionPeriods.legalIdentity,
+      legalAccount: retentionPeriods.legalAccount,
+      legalConnections: retentionPeriods.legalConnections,
+      legalDisclosures: retentionPeriods.legalDisclosures,
+    });
+  });
+
+  it("the analytics model's retention is the registry's", () => {
+    expect({
+      analytics: AnalyticsRetention.keptForDays,
+      analyticsLinkedIn: AnalyticsRetention.capDays.linkedin,
+      analyticsPinterest: AnalyticsRetention.capDays.pinterest,
+      analyticsGoogleBusiness: AnalyticsRetention.capDays.googleBusiness,
+    }).toStrictEqual({
+      analytics: retentionPeriods.analytics.days,
+      analyticsLinkedIn: retentionPeriods.analyticsLinkedIn.days,
+      analyticsPinterest: retentionPeriods.analyticsPinterest.days,
+      analyticsGoogleBusiness: retentionPeriods.analyticsGoogleBusiness.days,
+    });
+  });
+
+  it("an audit log's surfaces", () => {
+    expect(AuditLogs.AuditLogSurfaceSchema.literals).toStrictEqual(Surface.literals);
+  });
+
+  it("an audit log's actors: each the model records is one the contract answers", () => {
+    const actors: ReadonlyArray<EntryActor> = [
+      { type: "user", id: UserId.make("user-synthetic-1") },
+      { type: "apiKey", id: "key-synthetic-1" },
+    ];
+    for (const actor of actors) {
+      const encoded = Schema.encodeSync(EntryActor)(actor);
+      expect(Schema.decodeUnknownSync(AuditLogs.AuditLogActorSchema)(encoded)).toStrictEqual(encoded);
+    }
+  });
+});

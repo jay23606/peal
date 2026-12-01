@@ -10,7 +10,8 @@ import { workspacePath } from "#shell/workspace-path.ts";
 const isText = Schema.is(Schema.String);
 
 // The calendar is the posts page's calendar layout: an older link to it
-// (a bookmark, an email) opens there, with its view, date and filters.
+// (a bookmark, an email) opens there, its query kept (`?date=`, a view,
+// filters).
 const CalendarPage = async ({
   params,
   searchParams,
@@ -21,14 +22,14 @@ const CalendarPage = async ({
     notFound();
   }
 
-  const query = new URLSearchParams(
+  const kept = new URLSearchParams(
     Object.entries(await searchParams).flatMap(([name, value]) =>
       isText(value) && name !== "layout" ? [[name, value]] : []
     )
   ).toString();
 
   return redirect({
-    href: workspacePath(workspaceId, `/posts?${calendarLayoutQuery(query)}`),
+    href: workspacePath(workspaceId, `/posts?${calendarLayoutQuery(kept)}`),
     locale,
   });
 };

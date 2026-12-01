@@ -1,0 +1,47 @@
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { ShortCode } from "peal-domain-short-links/Link/Link.id";
+import { CreateLink, LinkClaimed, LinkCreated } from "peal-domain-short-links/Link/CreateLink.command";
+import { partLinksId } from "peal-domain-short-links/Link/PartLinks.id";
+
+// Synthetic ids only.
+export const ws = WorkspaceId.make("ws-1");
+export const otherWs = WorkspaceId.make("ws-2");
+export const socialAccount = SocialAccountId.make("sa-1");
+export const post = PostId.make("post-1");
+export const target = PostTargetId.make("target-1");
+
+export const code1 = ShortCode.make("Abc1234");
+export const code2 = ShortCode.make("Xyz9876");
+export const code3 = ShortCode.make("Qrs5555");
+
+export const destination = "https://example.com/article";
+export const part0 = partLinksId(target, 0);
+
+export const create = (
+  code: ShortCode,
+  over: Partial<{ destination: string; part: number; postId: PostId; socialAccountId: SocialAccountId; workspaceId: WorkspaceId; targetId: PostTargetId }> = {},
+) =>
+  new CreateLink({
+    code,
+    workspaceId: over.workspaceId ?? ws,
+    socialAccountId: over.socialAccountId ?? socialAccount,
+    postId: over.postId ?? post,
+    targetId: over.targetId ?? target,
+    part: over.part ?? 0,
+    destination: over.destination ?? destination,
+  });
+
+export const created = (over: Partial<{ destination: string; part: number; postId: PostId; socialAccountId: SocialAccountId; workspaceId: WorkspaceId }> = {}) =>
+  new LinkCreated({
+    workspaceId: over.workspaceId ?? ws,
+    socialAccountId: over.socialAccountId ?? socialAccount,
+    postId: over.postId ?? post,
+    targetId: target,
+    part: over.part ?? 0,
+    destination: over.destination ?? destination,
+  });
+
+export const claimed = (code: ShortCode, to = destination) => new LinkClaimed({ destination: to, code });

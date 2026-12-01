@@ -56,7 +56,7 @@ const en = {
       copy: "Copy",
       demoLabel: "Ways to publish",
       eyebrow: "PealAPI",
-      lead: "Publish with the HTTP API, the MCP server, the command line or an SDK in eight languages, in the same workspaces your team uses in PealCreative.",
+      lead: "Publish with the HTTP API and its TypeScript SDK, the MCP server or the command line, in the same workspaces your team uses in PealCreative.",
       rows: {
         cli: {
           link: "The command line",
@@ -75,13 +75,13 @@ const en = {
         },
         publish: {
           link: "API quickstart",
-          text: "Send one post to several channels in a single request. Ask it to wait, and the answer comes back once every channel has its result.",
+          text: "Send one post to several channels in a single request, now or at a time you pick. Read it back to see where it went live on each one.",
           title: "Publishing API",
         },
         sdks: {
-          link: "Install an SDK",
-          text: "TypeScript, Python, Go, Ruby, Java, PHP, .NET and Rust clients, generated from the same API contract.",
-          title: "SDKs in eight languages",
+          link: "Install the SDK",
+          text: "A typed TypeScript client with no dependencies, generated from the API's OpenAPI document. Other languages can generate theirs from the same document.",
+          title: "TypeScript SDK",
         },
         webhooks: {
           link: "Webhooks",
@@ -166,16 +166,16 @@ const en = {
           text: "Social networks, chats and blogs, from one composer and one API.",
         },
         repository: {
-          label: "Fair source",
-          lead: "Apache 2.0 after two years.",
+          label: "Open source",
+          lead: "Apache 2.0.",
           pulls: "merged lately",
           stars: "stars",
-          text: "The source is under the Functional Source License, and each release becomes Apache 2.0 two years after it ships.",
+          text: "The source is under the Apache License 2.0: read it, change it and run it for anything.",
         },
         sdks: {
-          label: "SDKs",
-          lead: "Eight languages.",
-          text: "TypeScript, Python, Go, Ruby, Java, PHP, .NET and Rust clients, generated from the same API contract.",
+          label: "SDK",
+          lead: "TypeScript and OpenAPI.",
+          text: "A TypeScript client generated from the API contract's OpenAPI document, which is public too.",
         },
         selfHosting: {
           label: "Self-hosting",
@@ -185,7 +185,7 @@ const en = {
         },
       },
       eyebrow: "Built in the open",
-      lead: "The code, the API contract and the SDKs are public on GitHub.",
+      lead: "The code, the API contract and the SDK are public on GitHub.",
       title: {
         muted: "You can read the code and run it yourself.",
         text: "Built in the open.",
@@ -291,7 +291,7 @@ const en = {
             },
             {
               answer:
-                "They're two ways into the same workspace. PealCreative is the web app where a team writes, schedules and approves posts and reads its analytics. PealAPI is the HTTP API with its MCP server, command line, SDKs, webhooks and embedding kit, for code and AI agents. A post made from one shows up in the other.",
+                "They're two ways into the same workspace. PealCreative is the web app where a team writes, schedules and approves posts and reads its analytics. PealAPI is the HTTP API with its MCP server, command line, TypeScript SDK, webhooks and connect links, for code and AI agents. A post made from one shows up in the other.",
               question:
                 "What is the difference between PealCreative and PealAPI?",
             },
@@ -337,13 +337,13 @@ const en = {
             },
             {
               answer:
-                "The Functional Source License (FSL-1.1-ALv2). You can use the code, change it and run it for anything except a competing service. Each release becomes Apache 2.0 two years after it ships.",
+                "The Apache License 2.0. You can use the code, change it, share it and run it for anything.",
               question: "Under which licence is the source?",
             },
             {
               answer:
-                "The SDKs, in eight languages, are under the Apache License 2.0, as is the API contract they're generated from.",
-              question: "Are the SDKs under the same licence?",
+                "Yes. The TypeScript SDK is under the Apache License 2.0, like the API contract it's generated from and the rest of the source.",
+              question: "Is the SDK under the same licence?",
             },
             {
               answer:
@@ -487,7 +487,7 @@ const en = {
           note: "Post to your channels and groups like any other platform.",
         },
         developers: {
-          name: "API, MCP server, command line and SDKs",
+          name: "API, MCP server, command line and SDK",
           note: "Schedule, publish and read your posts from your code and your AI agents.",
         },
         inbox: {
@@ -692,7 +692,7 @@ const fr: Messages = {
       copy: "Copier",
       demoLabel: "Façons de publier",
       eyebrow: "PealAPI",
-      lead: "Publiez avec l’API HTTP, le serveur MCP, la ligne de commande ou un SDK dans huit langages, dans les mêmes espaces de travail que votre équipe dans PealCreative.",
+      lead: "Publiez avec l’API HTTP et son SDK TypeScript, le serveur MCP ou la ligne de commande, dans les mêmes espaces de travail que votre équipe dans PealCreative.",
       rows: {
         cli: {
           link: "La ligne de commande",
@@ -711,13 +711,13 @@ const fr: Messages = {
         },
         publish: {
           link: "Démarrage rapide de l’API",
-          text: "Envoyez une publication sur plusieurs canaux en une seule requête. Demandez-lui d’attendre, et la réponse arrive quand chaque canal a son résultat.",
+          text: "Envoyez une publication sur plusieurs canaux en une seule requête, tout de suite ou à l’heure choisie. Relisez-la ensuite pour voir où elle est en ligne sur chacun.",
           title: "API de publication",
         },
         sdks: {
-          link: "Installer un SDK",
-          text: "Des clients TypeScript, Python, Go, Ruby, Java, PHP, .NET et Rust, générés à partir du même contrat d’API.",
-          title: "Des SDK dans huit langages",
+          link: "Installer le SDK",
+          text: "Un client TypeScript typé, sans dépendance, généré à partir du document OpenAPI de l’API. Les autres langages peuvent générer le leur à partir du même document.",
+          title: "SDK TypeScript",
         },
         webhooks: {
           link: "Webhooks",
@@ -802,16 +802,16 @@ const fr: Messages = {
           text: "Réseaux sociaux, messageries et blogs, depuis un seul éditeur et une seule API.",
         },
         repository: {
-          label: "Fair source",
-          lead: "Apache 2.0 après deux ans.",
+          label: "Open source",
+          lead: "Apache 2.0.",
           pulls: "fusionnées récemment",
           stars: "étoiles",
-          text: "Le code est sous Functional Source License, et chaque version passe sous licence Apache 2.0 deux ans après sa sortie.",
+          text: "Le code est sous licence Apache 2.0 : lisez-le, modifiez-le et faites-le tourner pour tout usage.",
         },
         sdks: {
           label: "SDK",
-          lead: "Huit langages.",
-          text: "Des clients TypeScript, Python, Go, Ruby, Java, PHP, .NET et Rust, générés à partir du même contrat d’API.",
+          lead: "TypeScript et OpenAPI.",
+          text: "Un client TypeScript généré à partir du document OpenAPI du contrat d’API, public lui aussi.",
         },
         selfHosting: {
           label: "Auto-hébergement",
@@ -821,7 +821,7 @@ const fr: Messages = {
         },
       },
       eyebrow: "Construit au grand jour",
-      lead: "Le code, le contrat d’API et les SDK sont publics sur GitHub.",
+      lead: "Le code, le contrat d’API et le SDK sont publics sur GitHub.",
       title: {
         muted: "Vous pouvez lire le code et le faire tourner vous-même.",
         text: "Construit au grand jour.",
@@ -934,7 +934,7 @@ const fr: Messages = {
             },
             {
               answer:
-                "Ce sont deux accès au même espace de travail. PealCreative est l’application web où une équipe écrit, programme et fait approuver ses publications et lit ses statistiques. PealAPI est l’API HTTP avec son serveur MCP, sa ligne de commande, ses SDK, ses webhooks et son kit d’intégration, pour le code et les agents IA. Une publication créée d’un côté apparaît de l’autre.",
+                "Ce sont deux accès au même espace de travail. PealCreative est l’application web où une équipe écrit, programme et fait approuver ses publications et lit ses statistiques. PealAPI est l’API HTTP avec son serveur MCP, sa ligne de commande, son SDK TypeScript, ses webhooks et ses liens de connexion, pour le code et les agents IA. Une publication créée d’un côté apparaît de l’autre.",
               question: "Quelle différence entre PealCreative et PealAPI ?",
             },
             {
@@ -981,13 +981,13 @@ const fr: Messages = {
             },
             {
               answer:
-                "La Functional Source License (FSL-1.1-ALv2). Vous pouvez utiliser le code, le modifier et le faire tourner pour tout usage sauf un service concurrent. Chaque version passe sous licence Apache 2.0 deux ans après sa sortie.",
+                "La licence Apache 2.0. Vous pouvez utiliser le code, le modifier, le partager et le faire tourner pour tout usage.",
               question: "Sous quelle licence est le code ?",
             },
             {
               answer:
-                "Les SDK, dans huit langages, sont sous licence Apache 2.0, comme le contrat d’API dont ils sont générés.",
-              question: "Les SDK sont-ils sous la même licence ?",
+                "Oui. Le SDK TypeScript est sous licence Apache 2.0, comme le contrat d’API dont il est généré et le reste du code.",
+              question: "Le SDK est-il sous la même licence ?",
             },
             {
               answer:

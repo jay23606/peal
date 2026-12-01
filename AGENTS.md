@@ -1,51 +1,81 @@
 # Peal
 
 Peal is a social media scheduling platform: teams write posts once, schedule
-them across platforms, and see how they perform, at [peal.social](https://peal.social). The
-source is public under the Functional Source License (FSL-1.1-ALv2, in
-[`LICENSE.md`](LICENSE.md)), with Peal as its licensor: anyone may self-host
-it, and each release becomes Apache-2.0 two years after it ships. Call it
-"fair source", not open source. The SDKs (`peal-sdk`) are
-Apache-2.0, as `peal-contract` is, which they are generated from, each
-with its own `LICENSE` and a `NOTICE` (Copyright 2026 Peal): keep anything an SDK user installs or generates from free of FSL
-code, so an SDK never depends on another workspace package but the contract.
-Every `package.json` names its licence (SPDX), the repository
+them across platforms, and see how they perform, at [peal.social](https://peal.social). It
+is open source under the Apache License 2.0 (in [`LICENSE.md`](LICENSE.md),
+with the root `NOTICE`: Copyright 2026 Peal), every package included:
+anyone may use, change and self-host it. A package that is installed or
+copied on its own (`peal-contract`, the skills) keeps its own `LICENSE` and
+`NOTICE`. Every `package.json` names its licence (SPDX, `Apache-2.0`), the repository
 (https://github.com/peal-social/peal, with its folder), its homepage and where
-issues go; README.md's "Licensing" says which part is under which.
+issues go; README.md's "Licensing" says the same for readers.
+
+## Migration to Alchemy
+
+This branch replaces the server, the contract and the command line with
+packages built on Alchemy (`@alchemy.run/domain` on Effect Cluster, and
+Alchemy's infrastructure as code). [`MIGRATION.md`](MIGRATION.md) is the map
+and the state of the work. `peal-load` is parked until it is ported:
+tagged `parked`, which the root scripts and CI leave out, and listed in
+`parked` in `oxfmt.config.ts`. `peal-web` is ported whole: every
+screen calls the domain models' Apis or the server's own routes. The rules in
+this file that describe the old server apply to `main`, which keeps its code
+to port from, and say so.
 
 Until its rename, the product carried the placeholder name "acme". That name
 is gone from the repository and must not come back, in any case or form; the
-one `acme` left is Caddy's ACME certificate issuer, a protocol, in the uptime
-role's `Caddyfile.j2`.
+only `acme` left is Caddy's ACME certificate issuer, a protocol, in the
+Uptime stack's `src/Caddyfile.ts`.
 
-Nx projects live directly under `packages/`, but for the SDKs, which have one
-per language under `packages/peal-sdk/`, and the infrastructure, which has
-one per tool under `packages/peal-infra/`:
+Nx projects live directly under `packages/`, but for the domain models, one
+per model under `packages/peal-domain/`, and the stacks, which have
+one per stack or tool under `packages/peal-stacks/`:
 
-- `peal-contract`: the HTTP API definition (`Api`: Effect `HttpApi` groups
-  named by namespace (`inbox.messages`), Schemas and the `Authentication` and `WorkspaceAccess` middlewares),
-  `OAuthApi` for the Better Auth endpoints Peal's clients call, and
-  `peal-contract/post-text`, the text rules clients count with. The server
-  implements `Api`; the web app and the CLI derive typed clients from it, and
-  the MCP tools reuse its schemas. `nx run peal-contract:openapi` writes
-  `openapi.json` for the docs.
-- `peal-server`: the Effect server on Bun: the bounded contexts below, Better
-  Auth, the MCP endpoint, and the cluster that runs durable jobs and crons.
+- `peal-domain`: the domain models on `@alchemy.run/domain`, one Nx project
+  each, all sixteen hosted by the server: `short-links`, `audit-logs`,
+  `access` (workspaces, members, roles, invitations, API keys, deleting a
+  workspace and closing an account), `billing`, `social-accounts`,
+  `media`, `publishing` (which also holds the text rules clients count
+  with, `peal-domain-publishing/Rules/PostText`), `inbox`, `analytics`,
+  `ads`, `blogs`, `webhooks`, `notifications`, `legal`, `assistant` and
+  `agent`. What more than one of them names is `peal-domain-shared`. Its
+  [README](packages/peal-domain/README.md) gives the layout and the
+  dependency rule of every package built on them.
+- `peal-contract`: the public HTTP API over the domain models (Effect
+  `HttpApi` groups, their schemas and errors) and its OpenAPI document,
+  `out/openapi.json` (`nx run peal-contract:generate`), which the docs
+  render and the SDK is generated from. It also carries the former
+  contract's plain value modules the site, the docs and peal-ui read, by
+  path (`peal-contract/rate-card`, `peal-contract/data-processing`,
+  `peal-contract/platform`).
+- `peal-sdk`: the TypeScript SDK, generated from the contract's document
+  by hey api, committed, with no runtime dependency.
+- `peal-server`: hosts every domain model on Effect Cluster: the Drizzle
+  stores and their migrations, the adapters of the models' ports (the
+  platforms, the payment provider, the bucket and the probe, the mailer),
+  what one model tells another, the public API's handlers, the redirect,
+  the staff routes, MCP, Better Auth, a local entry and the runtime classes
+  the App stack deploys (`src/Docker/`).
+- `peal-ai`: the AI processes on `@alchemy.run/ai` (the agent and the
+  writing tasks), the language models they run on and the harness of their
+  sessions, which the server runs.
+- `peal-mcp`: the MCP tools over the domain models' Apis, with its own lists
+  of what an agent gets, which the server serves at `/mcp`.
 - `peal-emails`: the emails the server sends, with React Email: their words
   in both languages, their templates and their previews, shipped as sources.
 - `peal-ui`: the design system, shipped as sources that apps compile:
   shadcn/ui's look (Nova style, lucide icons) on ui-sdk's behaviour, the
   Tailwind CSS v4 theme and the Geist fonts.
 - `peal-web`: the Next.js App Router app, with next-intl, `@effect/atom-react`,
-  Better Auth's client and Tiptap.
-- `peal-cli`: the `peal` command line, `effect/cli` on Bun, a client of the API
-  that signs in with OAuth.
-- `peal-docker`: the development compose stack, the production images (the
-  server's, with sharp's C++ runtime and a static ffprobe; the web app's;
-  the site and docs on nginx; Postgres with pgBackRest), the production stack
-  (`compose.production.yaml`, the blog's image in a profile of its own) and
-  Caddy in front of it for self-hosters
-  (`compose.self-host.yaml`).
+  Better Auth's client and Tiptap, calling the domain models' Apis over the
+  Domain protocol (`src/api/`).
+- `peal-cli`: the `peal` command line over the domain models' Apis, one
+  subcommand per domain.
+- `peal-docker`: the development compose stack, the images the App stack
+  builds (the web app's; the site and docs on nginx; the blog's; Postgres
+  with pgBackRest), the telemetry configuration, and the production stack
+  (`compose.production.yaml`) that Ansible's release runs on `main`'s images
+  until the cutover (`packages/peal-stacks/app/CUTOVER.md`).
 - `peal-docs`: the documentation site (Blume), with the API reference rendered
   from the contract's `openapi.json`.
 - `peal-site`: the static marketing site (Astro), with the legal pages that
@@ -60,15 +90,19 @@ one per tool under `packages/peal-infra/`:
   build itself (`scripts/serve.ts`).
 - `peal-load`: load tests by hand, never in CI: k6 against the server on a
   `…scale` database, publishing to a fake Mastodon instance.
-- `peal-infra`: Peal's own infrastructure, one Nx project per tool:
-  `pulumi` (`peal-infra-pulumi`) keeps what Peal has at Cloudflare as code,
-  and `ansible` (`peal-infra-ansible`) configures Peal's servers, production
-  and the sandbox, and releases to them. Python, managed with uv.
-- `peal-sdk`: the API's clients in eight languages (`node`, `python`, `go`,
-  `ruby`, `java`, `php`, `dotnet`, `rust`), generated from the contract by
-  Fern's open-source generators and committed. Each language's folder is an Nx project
-  (`peal-sdk-<language>`, tagged `sdk`). Apache-2.0, unlike the rest of the
-  repository (see [SDKs](packages/peal-sdk/AGENTS.md)).
+- `peal-stacks`: Peal's stacks, what runs its own instance, one Nx project
+  per folder. On Alchemy: `app` (`peal-stacks-app`), the server on Docker
+  with its Postgres and telemetry; `account` (`peal-stacks-account`) and
+  `environment` (`peal-stacks-environment`), what Peal has at Cloudflare,
+  applied; `servers` (`peal-stacks-servers`), Peal's servers (the
+  sandbox's at Hetzner Cloud, production's dedicated one);
+  `providers` (`peal-stacks-providers`), Peal's own providers for Grafana,
+  PostHog and Resend; `uptime` (`peal-stacks-uptime`), the uptime monitor
+  and the public status page, on the sandbox's server. `pulumi`
+  (`peal-stacks-pulumi`) is frozen: the Cloudflare stacks adopted what it
+  made, and it is never applied again. `ansible` (`peal-stacks-ansible`)
+  configures Peal's servers and releases to them (Python, managed with uv);
+  the sandbox's server is now the Servers and App stacks'.
 
 Work from the repository root unless a command names another directory.
 
@@ -80,22 +114,27 @@ This file holds what applies everywhere. A package's own rules are in its
 changing its code, its tests included, and each one's when a change crosses
 several:
 
+- [`packages/peal-domain/README.md`](packages/peal-domain/README.md): the
+  domain models, and the contract, server, MCP server and command line over
+  them; a model's own `AGENTS.md` where it has one.
 - [`packages/peal-server/AGENTS.md`](packages/peal-server/AGENTS.md): the
-  server's architecture, the HTTP API and its middlewares, the cluster, the
-  database, and the list of the contexts' guides.
+  server that hosts them, and a guide per folder of `src/` that has rules
+  of its own (`Platforms`, `Access`, `Analytics`, `Billing`, `Docker`,
+  `Media`, `Outbound`, `Webhooks`).
+- [`packages/peal-contract/AGENTS.md`](packages/peal-contract/AGENTS.md),
+  [`packages/peal-sdk/AGENTS.md`](packages/peal-sdk/AGENTS.md),
+  [`packages/peal-cli/AGENTS.md`](packages/peal-cli/AGENTS.md),
+  [`packages/peal-mcp/AGENTS.md`](packages/peal-mcp/AGENTS.md) and
+  [`packages/peal-ai/AGENTS.md`](packages/peal-ai/AGENTS.md): the public
+  API, its SDK, the command line, the MCP tools and the AI processes.
 - [`packages/peal-web/AGENTS.md`](packages/peal-web/AGENTS.md): the web front.
 - [`packages/peal-ui/AGENTS.md`](packages/peal-ui/AGENTS.md): the design
   system, and the consent notice and measurement the site, the docs and
   the blog share.
 - [`packages/peal-emails/AGENTS.md`](packages/peal-emails/AGENTS.md): the
   emails.
-- [`packages/peal-contract/AGENTS.md`](packages/peal-contract/AGENTS.md):
-  the API contract, and how it may change.
-- [`packages/peal-cli/AGENTS.md`](packages/peal-cli/AGENTS.md): the command
-  line.
 - [`packages/peal-skills/AGENTS.md`](packages/peal-skills/AGENTS.md): the
   agent skills.
-- [`packages/peal-sdk/AGENTS.md`](packages/peal-sdk/AGENTS.md): the SDKs.
 - [`packages/peal-e2e/AGENTS.md`](packages/peal-e2e/AGENTS.md): the end-to-end
   tests.
 - [`packages/peal-load/AGENTS.md`](packages/peal-load/AGENTS.md): the load
@@ -106,9 +145,9 @@ several:
   its settings, and the paths it must never route.
 - [`packages/peal-docker/AGENTS.md`](packages/peal-docker/AGENTS.md): the
   compose files, telemetry and alerting.
-- [`packages/peal-infra/AGENTS.md`](packages/peal-infra/AGENTS.md): the
-  infrastructure's layers, and
-  [`packages/peal-infra/ansible/AGENTS.md`](packages/peal-infra/ansible/AGENTS.md):
+- [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md): the
+  stacks and their layers, and
+  [`packages/peal-stacks/ansible/AGENTS.md`](packages/peal-stacks/ansible/AGENTS.md):
   the servers.
 
 ## Work and verify
@@ -117,24 +156,30 @@ several:
   in CI's [setup action](.github/actions/setup/action.yml). Install with
   `bun install --frozen-lockfile`.
 - For code changes, run `bun run check`, `bun run typecheck`, `bun run test`
-  and `bun run build`, as CI does. `bun run test` also checks the API
-  against the last released one (`nx run peal-sdk:test`: `bun test` on
-  `packages/peal-sdk/scripts`, then `scripts/compat.ts`). Fix lint findings without inline
-  suppressions; `bun run fix` applies what it can. `bun run test` needs the
-  development stack's Postgres, Mailpit and SeaweedFS (see
-  [Development stack](#development-stack)). It does not run the end-to-end
-  tests: run `nx run peal-e2e:e2e` too when a change touches the pages they
-  visit (see [End-to-end tests](packages/peal-e2e/AGENTS.md)).
+  and `bun run build`, as CI does. Fix lint findings without inline
+  suppressions; `bun run fix` applies what it can. `bun run test` needs
+  Docker: the server's store suites start their own Postgres
+  (`PEAL_TEST_DATABASE_URL` names another, never `DATABASE_URL`) and its
+  billing suites stripe-mock, and skip, saying why, without it. The slow
+  proofs (`*.prove.test.ts` cases behind `PEAL_PROVE_SLOW=1`) run in CI's
+  nightly run only. `bun run test` does not run the end-to-end tests: run
+  `nx run peal-e2e:e2e` too when a change touches the pages they visit (see
+  [End-to-end tests](packages/peal-e2e/AGENTS.md)); each run starts the
+  server's local entry and the web app's production build itself. On
+  `main`, `bun run test` also checks the API against the last released one
+  (`scripts/compat.ts`) and needs the development stack.
 - CI (`.github/workflows/ci.yml`) runs those checks in parallel jobs, on
   pull requests and in the merge queue, and nightly on `main`; its `ci` job,
   which waits for the others, is the one check the ruleset requires.
   On a pull request, `scripts/ci-plan.ts` decides from the change's files
-  and the projects Nx finds affected whether it needs the server's tests,
-  Ansible's, the SDKs and the end-to-end run; the merge queue runs every
-  job, so the full suite passes before anything reaches `main`. Only a
-  pull request's run is cancelled by a newer commit. Nx's graph follows imports only: a test that
-  reads files in another package names them in the plan's rules, with a
-  case in `scripts/ci-plan.test.ts`. actionlint and zizmor
+  and the projects Nx finds affected whether it needs Ansible's tests, the
+  blog's smoke test and the end-to-end run, and fails a change that moves
+  the contract's document without generating the SDK again; the merge
+  queue runs every job, so the full suite passes before anything reaches
+  `main`. Only a pull request's run is cancelled by a newer commit. Nx's
+  graph follows imports only: a test that reads files in another package
+  names them in the plan's rules, with a case in `scripts/ci-plan.test.ts`,
+  whose project list must name every project. actionlint and zizmor
   (`.github/zizmor.yml`) check the workflows.
 - Linters and formatters are as strict as they go: Ultracite's oxlint presets
   (core and anti-slop everywhere, plus the preset for each package's framework)
@@ -164,34 +209,48 @@ several:
 - Write `x.pipe(Effect.map(f))`, not `Effect.map(x, f)`, which
   `unicorn/no-array-method-this-argument` mistakes for an array `thisArg`.
 - Tests run under vitest on Node, so code under test cannot use `Bun.*`.
-  The server, the web app and the command line turn vitest's isolation off
-  (`isolate: false`): a worker's files share its modules, so keep no state
-  in a module that one test file could leave for the next. CI's nightly
-  run takes the server's files in a shuffled order. Inside
+  The web app (and on `main` the server and the command line) turns
+  vitest's isolation off (`isolate: false`): a worker's files share its
+  modules, so keep no state in a module that one test file could leave for
+  the next. Inside
   `it.effect`, assert with `assert` from `@effect/vitest` (the lint rules
   report `expect` there as outside a test); in plain `it`, use `expect`.
 - `layer(...)` from `@effect/vitest` builds its layers once for the block, and
   `Layer.fresh` rebuilds only the outer layer: a test that needs a layer
   configured differently (a probe without ffprobe, a store that answers
   nothing) goes in a `layer(...)` block of its own.
-- Server test helpers shared between folders import through `#test/*`
-  (`test/<context>/support.ts`); production code never does, which the lint
-  rules refuse.
+- On `main`, server test helpers shared between folders import through
+  `#test/*` (`test/<context>/support.ts`); production code never does,
+  which the lint rules refuse. Here they are `test/support.ts` and
+  `test/<Model>/support.ts`, imported by relative path.
 - `bun build --compile` leaves a `.<hash>.bun-build` copy of Bun (about 90 MB)
   in the working directory when Bun is read-only, as Homebrew installs it.
-  Compile through a script that deletes it, like
+  Compile through a script that deletes it, like `main`'s
   `packages/peal-cli/scripts/build.ts`.
 - Pin every dependency to the exact latest release, and commit `bun.lock` with
-  dependency changes, `packages/peal-infra/ansible/uv.lock` with Python ones. The
-  SDKs' manifests are the exception (see [SDKs](packages/peal-sdk/AGENTS.md)).
+  dependency changes, `packages/peal-stacks/ansible/uv.lock` with Python ones.
+  `peal-sdk`'s TypeScript is the exception: its generator calls TypeScript
+  6's compiler API, which 7 does not have (`packages/peal-sdk/AGENTS.md`).
   Dependabot (`.github/dependabot.yml`) proposes the upgrades weekly, grouped;
-  a new package joins its group there.
-- A change to the contract regenerates the SDKs in the same change:
-  `bun run sdk:generate` (Docker), then `bun run sdk:build`. CI's `sdks` job
-  fails while they are stale.
+  a new package joins its group there. Alchemy's and distilled's packages are
+  the exception: they follow the newest build of each one's `main`, pinned
+  by commit on their preview registries (`https://pkg.alchemy.run/<package>/<commit>`,
+  `https://pkg.distilled.cloud/<package>/<commit>`, one commit per
+  registry), never `branch:main`. Dependabot cannot read those, so
+  `scripts/upstream-builds.ts` moves them every day
+  (`.github/workflows/upstream-builds.yml`, one pull request; `--check` by
+  hand), and rebuilds `@alchemy.run/ai` and `@alchemy.run/pi`, which the
+  registry does not serve yet, from Alchemy's sources into
+  `vendor/alchemy-ai/`.
+- A change to the contract regenerates the SDK in the same change:
+  `bun nx run peal-sdk:generate`, which writes the contract's document
+  first. `peal-sdk`'s tests and CI's plan fail while the document and the
+  SDK's `src/generated/openapi.sha256` part. (On `main`: `bun run
+  sdk:generate`, with Docker, then `bun run sdk:build`, and CI's `sdks`
+  job.)
 - `bun run test` also runs ansible-lint (production profile),
   `ansible-playbook --syntax-check` and the pytest suite in `tests/` on
-  `packages/peal-infra/ansible`, through uv (`nx run peal-infra-ansible:test`). Its release
+  `packages/peal-stacks/ansible`, through uv (`nx run peal-stacks-ansible:test`). Its release
   and uptime tests run images in Docker (Postgres's base image, Gatus, Caddy,
   BusyBox), and skip without Docker. Each of its commands reads stdin from
   `/dev/null`: Nx gives every task the same stdin, a Node task reading it
@@ -213,8 +272,14 @@ one's source, at the version this workspace installs, into
 tests and docs there before using an API, and rerun the command after an
 upgrade. Effect also ships agent docs in `.local/references/effect/ai-docs`,
 Next.js ships its docs in `packages/peal-web/node_modules/next/dist/docs`,
-and the AI SDK its own in `packages/peal-server/node_modules/ai/docs` and
-`packages/peal-server/node_modules/@ai-sdk/<provider>/docs`.
+and the AI SDK its own in
+`packages/peal-docs/node_modules/@ai-sdk/anthropic/docs` (the docs'
+assistant; on `main`, the server's too). Alchemy and
+distilled are read in their clones, `.local/alchemy` (its docs under
+`website/src/content/docs/`, its skills, its `CHANGELOG.md`) and
+`.local/distilled`: keep each at the commit the workspace pins
+(`bun scripts/upstream-builds.ts --check` prints both), so what you read is
+what is installed.
 
 ## Design
 
@@ -238,7 +303,14 @@ peal-ui and its theme: a reference is a starting point, not code to paste.
   with `bun nx run peal-docker:up`, which waits until every service is healthy.
   Stop it with `bun nx run peal-docker:down` (`-- --volumes` also deletes the
   data). The [contributing guide](.github/CONTRIBUTING.md) lists the ports.
-- Outside production, the server defaults every outside service to this stack:
+- On this branch the server's local entry (`bun nx run peal-server:dev`)
+  needs none of it: the models, Better Auth, the bucket and the mail are in
+  memory, unless `SMTP_URL` or `RESEND_API_KEY` sends the mail out and
+  `OTEL_EXPORTER_OTLP_ENDPOINT` the telemetry. A developer's stage of the
+  App stack runs its own Postgres, Mailpit, S3 store and payment mock. Its
+  tests start their own containers (see above). The bullets below about
+  the server describe `main`'s.
+- On `main`, outside production, the server defaults every outside service to this stack:
   `PEAL_S3_*` to SeaweedFS, `SMTP_URL` to Mailpit, `PUBLIC_URL` to
   `http://localhost:3001`. Only `DATABASE_URL` has no default.
 - Browsers upload media straight to the bucket: run
@@ -279,7 +351,9 @@ peal-ui and its theme: a reference is a starting point, not code to paste.
 ## Self-hosting
 
 Every outside service sits behind a port with a self-hostable default, so a
-self-hoster needs only Postgres and an S3-compatible store:
+self-hoster needs only Postgres and an S3-compatible store. The list below
+is `main`'s server; which of its settings the new server reads, and what
+it reads besides, is the docs' environment variables page:
 
 - storage: any S3 API (R2 in production, SeaweedFS in development), with the
   upload CORS rule that `media-cors` writes;
@@ -290,7 +364,7 @@ self-hoster needs only Postgres and an S3-compatible store:
 - ads: off until `PEAL_ADS` is `read` or `spend`, with the operator's own
   Meta app holding the ads permissions, and Google Ads, read only, once
   `PEAL_ADS_NETWORKS` names `google` with its own OAuth client (see
-  [`src/ads/AGENTS.md`](packages/peal-server/src/ads/AGENTS.md));
+  `packages/peal-server/src/ads/AGENTS.md` on `main`);
 - captcha: Turnstile, off when no key is set;
 - support chat: Crisp, off until a website's id is set
   (`PEAL_CRISP_WEBSITE_ID` for the app, `SITE_`, `DOCS_` and
@@ -298,7 +372,7 @@ self-hoster needs only Postgres and an S3-compatible store:
   guide, "The support chat");
 - product analytics: PostHog, off until `PEAL_POSTHOG_KEY` is set, events
   from the server only, ids, enums and counts only (see
-  [`packages/peal-server/AGENTS.md`](packages/peal-server/AGENTS.md));
+  `packages/peal-server/AGENTS.md` on `main`);
 - sign-up: anyone, unless `PEAL_SIGN_UP=invitation` (an invitation's link
   with its address, and the first account only);
 - AI: an Anthropic key, or any OpenAI-compatible endpoint that serves
@@ -333,14 +407,18 @@ self-hoster needs only Postgres and an S3-compatible store:
   sample: count in a metric (`peal.http.requests`, which the request alerts
   read) or a log.
 
-- Images read `PORT` and plain environment variables and run anywhere.
-- Self-hosters run `compose.production.yaml` with `compose.self-host.yaml`:
-  Caddy (`self-host/Caddyfile`) terminates TLS, routes as below and waits 150
-  seconds for an answer. `self-host.env.example` lists what to set.
+- Self-hosters deploy the App stack (`packages/peal-stacks/app`) to their
+  own Docker swarm, as a stage with `PEAL_STAGE_KIND=self-host`: the Api
+  service and the cluster's runners, Postgres, the telemetry and the web
+  app, with Caddy in front (`src/Proxy.ts`), which terminates TLS. There is
+  no Compose file for self-hosters: the old one ran the former server.
 - Route `/api/*` and `/.well-known/oauth-*` to the server, or let the web app
   forward them, and everything else to the web app.
 - Document every setting a package reads in the docs' environment variables
-  page, in English and French, in the same change. The blog is the
+  page, in English and French, in the same change, the stacks' and the
+  web app's included. A setting the server's runners read also joins
+  `packages/peal-server/src/Docker/RunnerSettings.ts`, or a deployed
+  runner never gets it. The blog is the
   exception: Peal's own, in a profile self-hosters never run, its settings
   are in its guide and the Ansible README.
 
@@ -356,12 +434,12 @@ self-hoster needs only Postgres and an S3-compatible store:
   shared one. DESIGN.md's Docs section says what belongs where. One page is
   one task for one reader, with a one-sentence `description` (its line in
   `llms.txt`). A page that moves leaves a redirect in `blume.config.ts`.
-- What a post may hold on each platform comes from `peal-contract/post-text`
+- What a post may hold on each platform comes from `peal-domain-publishing/Rules/PostText`
   through `platform-variables.ts` (`{{platform-<slug>-<field>-<locale>}}`);
   a new platform needs its entry there and its page in `platforms/`.
 - `theme.css` maps Blume's tokens onto peal-ui's `tokens.css`: give the docs
   no colour of their own.
-- Every docs target depends on `peal-contract:openapi`, so the reference
+- Every docs target depends on `peal-contract:generate`, so the reference
   matches the contract. `nx run peal-docs:test` runs `blume validate --strict`.
 - Do not run `blume build` or `blume check` while `blume dev` runs in the same
   package: they share the generated runtime in `.blume/` (typecheck uses
@@ -396,8 +474,9 @@ self-hoster needs only Postgres and an S3-compatible store:
   language), never the docs': one entry per release's change worth telling,
   `src/content/changelog/<locale>/<YYYY-MM-DD>-<slug>.md` in every
   language, written in a pull request before the release, and its `post`,
-  in English, goes to Peal's accounts when production ships it
-  (CONTRIBUTING's pull requests, the Ansible README's "The changelog").
+  in English, goes to Peal's accounts, once, when production ships it
+  (CONTRIBUTING's pull requests; the release, `scripts/app-release.ts`,
+  run by the App stack's production deploy: its guide's "The release").
 - The privacy policy's retention table is the registry's
   (`peal-contract/data-processing`), which `nx run peal-site:test` checks
   in both languages: change the registry, then the table.
@@ -433,16 +512,19 @@ self-hoster needs only Postgres and an S3-compatible store:
 ## Infrastructure
 
 The servers' other rules are in
-[`packages/peal-infra/ansible/AGENTS.md`](packages/peal-infra/ansible/AGENTS.md).
+[`packages/peal-stacks/ansible/AGENTS.md`](packages/peal-stacks/ansible/AGENTS.md).
 
-- Change the servers only through the playbooks in `packages/peal-infra/ansible`; SSH
+- Change the servers only through their code: the sandbox's through the
+  Servers, App and Uptime stacks (a plan before every deploy, as each
+  stack's guide says), production's through the playbooks in
+  `packages/peal-stacks/ansible`; SSH
   is for reading (`sudo peal-compose ps`). Run `site.yml` with `--check
   --diff` before applying it, and keep every task idempotent: a second run
   reports no change. The inventory holds placeholders that `peal_preflight`
   refuses; nothing has been applied yet.
 - Secrets are generated on the server and stay there. Do not copy them (the
   one exception, a planned move, is in
-  [`packages/peal-infra/AGENTS.md`](packages/peal-infra/AGENTS.md)), print
+  [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md)), print
   them, or give the server's credentials to other systems, GitHub included:
   `release.yml` builds the images on the machine running Ansible and uploads
   them. Credentials outside services issue come from a Git-ignored vault or

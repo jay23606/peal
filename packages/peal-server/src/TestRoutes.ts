@@ -1,0 +1,227 @@
+import { Platform } from "peal-domain-social-accounts/Platform";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import { HttpServerRequest } from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { connectReached } from "./SocialAccounts/Connect.ts";
+import { FakeMode, FakePlatform } from "./SocialAccounts/FakePlatform.ts";
+import { MemoryFiles } from "./Media/MemoryBucket.ts";
+import { atSurface } from "./Public/Domain.ts";
+import { Auth } from "./Auth/Auth.ts";
+import { RuntimeContext } from "alchemy";
+
+const SignIn = Schema.Struct({
+  workspaceId: WorkspaceId,
+  platform: Platform,
+  platformAccountId: Schema.NonEmptyString,
+  handle: Schema.NonEmptyString,
+});
+
+const Roles = Schema.Struct({ email: Schema.NonEmptyString, role: Schema.NonEmptyString });
+
+const Aged = Schema.Struct({ email: Schema.NonEmptyString, hours: Schema.Int });
+
+/** A session as the secondary storage keeps it, beside its account. */
+const Kept = Schema.fromJsonString(
+  Schema.Struct({ session: Schema.Record(Schema.String, Schema.Unknown), user: Schema.Unknown }),
+);
+
+const notFound = HttpServerResponse.empty({ status: 404 });
+
+/** The key a request to the in-memory bucket names: its path after `/test/bucket/`. */
+const bucketKeyOf = (url: string) =>
+  decodeURIComponent(new URL(url, "http://localhost").pathname.replace(/^\/test\/bucket\//u, ""));
+
+/**
+ * A browser sends a file to the in-memory bucket, and reads it back, from
+ * the web app's origin, as it does a real bucket under its upload CORS
+ * rule: any origin, the signed request's headers.
+ */
+const bucketCors = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, PUT",
+  "access-control-allow-headers": "content-type, if-none-match",
+};
+
+/** Better Auth's context, its adapters and its secondary storage, as the server's own routes reach it. */
+const authContext = Effect.gen(function* () {
+  const auth = yield* Auth;
+  const instance = yield* auth.auth.pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
+  return yield* Effect.promise(() => instance.$context);
+});
+
+/** The account an address names, as Better Auth stores it (lower case). */
+const userIdOf = (email: string) =>
+  Effect.gen(function* () {
+    const context = yield* authContext;
+    const found = yield* Effect.promise(() => context.internalAdapter.findUserByEmail(email.toLowerCase()));
+    return found === null ? yield* Effect.fail("unknown" as const) : found.user.id;
+  });
+
+/** `PEAL_TEST_ROUTES=on`: the routes below answer; otherwise every one is 404. */
+const testRoutesOn = Config.String("PEAL_TEST_ROUTES").pipe(Config.withDefault("off"));
+
+/**
+ * What a test, or the drive script against a local entry, does in place of
+ * the outside world, off unless `PEAL_TEST_ROUTES=on`:
+ *
+ * - `POST /test/connect`: a platform's sign-in answered for the member
+ *   whose headers it carries (the fake platform's, with a made-up token),
+ *   and the social account is connected as the sign-in routes will;
+ * - `POST /test/platform` sets how the fake platform answers next, and
+ *   `GET /test/platform` says what it was sent;
+ * - `PUT /test/bucket/<key>`: the in-memory bucket takes a file, as a
+ *   browser sends one to a signed upload URL, and `GET` answers it, as a
+ *   signed download does (with CORS, as a browser calls both);
+ * - `POST /test/staff` gives an account Better Auth's roles
+ *   (comma-separated, `admin` for staff, `admin,legal` for the legal
+ *   desk), as a self-hoster does in the database: no page grants them;
+ * - `POST /test/sessions/age` moves the sign-in time of an account's
+ *   sessions back by `hours`, so they read as signed in that long ago.
+ */
+export const TestRoutes = Layer.unwrap(
+  Effect.gen(function* () {
+    const on = (yield* testRoutesOn) === "on";
+    const guarded = <E, R>(handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+      on ? handler : Effect.succeed(notFound);
+    return Layer.mergeAll(
+      HttpRouter.add(
+        "POST",
+        "/test/connect",
+        guarded(
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest;
+            const body = yield* Schema.decodeUnknownEffect(SignIn)(yield* request.json);
+            const socialAccountId = yield* connectReached(
+              yield* SocialAccountsInternalApi.Client,
+              atSurface("api", request.headers),
+              { workspaceId: body.workspaceId, platform: body.platform, login: null, accountId: null },
+              {
+                platformAccountId: body.platformAccountId,
+                handle: body.handle,
+                displayName: null,
+                avatarUrl: null,
+                secret: { accessToken: `synthetic-fake-token-${body.platformAccountId}`, refreshToken: null },
+                lifetime: { _tag: "Lasting" },
+                scopes: [],
+              },
+            );
+            return yield* HttpServerResponse.json({ socialAccountId });
+          }).pipe(
+            Effect.catchTag(["SchemaError", "HttpServerError"], () => Effect.succeed(HttpServerResponse.empty({ status: 400 }))),
+            Effect.catch((error) => HttpServerResponse.json(error, { status: 422 }).pipe(Effect.orDie)),
+          ),
+        ),
+      ),
+      HttpRouter.add(
+        "POST",
+        "/test/platform",
+        guarded(
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest;
+            const mode = yield* Schema.decodeUnknownEffect(FakeMode)(yield* request.json);
+            yield* (yield* FakePlatform).set(mode);
+            return HttpServerResponse.empty({ status: 204 });
+          }).pipe(Effect.catch(() => Effect.succeed(HttpServerResponse.empty({ status: 400 })))),
+        ),
+      ),
+      HttpRouter.add(
+        "GET",
+        "/test/platform",
+        guarded(
+          Effect.gen(function* () {
+            const fake = yield* FakePlatform;
+            return yield* HttpServerResponse.json({
+              calls: yield* fake.calls,
+              byKind: yield* fake.callsByKind,
+              posts: yield* fake.posts,
+              intervals: yield* fake.intervals,
+            });
+          }).pipe(Effect.orDie),
+        ),
+      ),
+      HttpRouter.add(
+        "POST",
+        "/test/staff",
+        guarded(
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest;
+            const body = yield* Schema.decodeUnknownEffect(Roles)(yield* request.json);
+            const userId = yield* userIdOf(body.email);
+            const context = yield* authContext;
+            yield* Effect.promise(() => context.internalAdapter.updateUser(userId, { role: body.role }));
+            return HttpServerResponse.empty({ status: 204 });
+          }).pipe(Effect.catch(() => Effect.succeed(HttpServerResponse.empty({ status: 400 })))),
+        ),
+      ),
+      HttpRouter.add(
+        "POST",
+        "/test/sessions/age",
+        guarded(
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest;
+            const body = yield* Schema.decodeUnknownEffect(Aged)(yield* request.json);
+            const userId = yield* userIdOf(body.email);
+            const context = yield* authContext;
+            const back = body.hours * 3_600_000;
+            const sessions = yield* Effect.promise(() => context.internalAdapter.listSessions(userId));
+            yield* Effect.forEach(sessions, (session) =>
+              Effect.promise(async () => {
+                const createdAt = new Date(new Date(session.createdAt).getTime() - back);
+                await context.adapter.update({ model: "session", where: [{ field: "token", value: session.token }], update: { createdAt } });
+                const storage = context.secondaryStorage;
+                const kept = storage === undefined ? null : await storage.get(session.token);
+                const parsed = Option.getOrNull(Schema.decodeUnknownOption(Kept)(kept));
+                if (storage !== undefined && parsed !== null) {
+                  const ttl = Math.max(1, Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000));
+                  await storage.set(session.token, JSON.stringify({ ...parsed, session: { ...parsed.session, createdAt } }), ttl);
+                }
+              }),
+            );
+            return HttpServerResponse.empty({ status: 204 });
+          }).pipe(Effect.catch(() => Effect.succeed(HttpServerResponse.empty({ status: 400 })))),
+        ),
+      ),
+      HttpRouter.add(
+        "PUT",
+        "/test/bucket/*",
+        guarded(
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest;
+            const key = bucketKeyOf(request.url);
+            const files = yield* MemoryFiles;
+            if ((yield* files.get(key)) !== undefined && request.headers["if-none-match"] === "*") {
+              return HttpServerResponse.empty({ status: 412 });
+            }
+            const bytes = new Uint8Array(yield* request.arrayBuffer);
+            yield* files.put(key, { bytes, contentType: request.headers["content-type"] ?? "" });
+            return HttpServerResponse.empty({ status: 200, headers: bucketCors });
+          }).pipe(Effect.catch(() => Effect.succeed(HttpServerResponse.empty({ status: 400, headers: bucketCors })))),
+        ),
+      ),
+      HttpRouter.add(
+        "GET",
+        "/test/bucket/*",
+        guarded(
+          Effect.gen(function* () {
+            const file = yield* (yield* MemoryFiles).get(bucketKeyOf((yield* HttpServerRequest).url));
+            return file === undefined
+              ? HttpServerResponse.empty({ status: 404, headers: bucketCors })
+              : HttpServerResponse.uint8Array(file.bytes, { contentType: file.contentType, headers: bucketCors });
+          }),
+        ),
+      ),
+      HttpRouter.add(
+        "OPTIONS",
+        "/test/bucket/*",
+        guarded(Effect.succeed(HttpServerResponse.empty({ status: 204, headers: bucketCors }))),
+      ),
+    );
+  }),
+).pipe(Layer.orDie);

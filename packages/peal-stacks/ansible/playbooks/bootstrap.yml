@@ -1,0 +1,51 @@
+---
+# Run once on a new server, over its public address, before anything else:
+#   ansible-playbook playbooks/bootstrap.yml --limit production -e ssh_via_tunnel=false
+# It logs in as bootstrap_user, the account the server's image lets in with
+# your key: root; the image's own account (ubuntu…), which then uses sudo;
+# or such an account whose sudo asks its password (install…), which the run
+# then reads from the keychain (README.md, "The image's account"):
+#   PEAL_BECOME_KEYCHAIN_SERVICE=peal-production-install-password \
+#     ansible-playbook playbooks/bootstrap.yml --limit production \
+#     -e ssh_via_tunnel=false --become-password-file scripts/become-keychain.py
+# It creates the admin account every other playbook logs in with;
+# site.yml then turns root logins off and removes the image's own account.
+- name: Create the admin account
+  hosts: servers
+  gather_facts: false
+  # Above the inventory's ansible_user, the admin user, which does not exist
+  # yet; `-e ansible_user=root` still names it.
+  vars:
+    ansible_user: "{{ bootstrap_user }}"
+  become: "{{ ansible_user != 'root' }}"
+  roles:
+    - peal_preflight
+  tasks:
+    # Locked password: the account logs in with keys only.
+    - name: Create the admin user
+      ansible.builtin.user:
+        name: "{{ admin_user }}"
+        shell: /bin/bash
+        groups: [sudo]
+        append: true
+        password_lock: true
+      register: bootstrap_admin_user
+
+    # In check mode on a new server the user is not made yet, and the keys
+    # have no home to go to.
+    - name: Authorize the admin keys
+      ansible.posix.authorized_key:
+        user: "{{ admin_user }}"
+        key: "{{ admin_ssh_public_keys | join('\n') }}"
+        exclusive: true
+      when: not (ansible_check_mode and bootstrap_admin_user.changed)
+
+    # Ansible needs sudo without a password; the account has none to type.
+    - name: Let the admin user use sudo without a password
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/10-admin
+        content: "{{ admin_user }} ALL=(ALL) NOPASSWD:ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s

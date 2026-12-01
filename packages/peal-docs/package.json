@@ -3,7 +3,7 @@
   "private": true,
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",
@@ -14,10 +14,12 @@
     "@ai-sdk/anthropic": "4.0.107",
     "blume": "2.2.7",
     "peal-contract": "workspace:*",
+    "peal-domain-publishing": "workspace:*",
     "peal-ui": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
+    "effect": "4.1.7",
     "simple-icons": "16.38.1",
     "typescript": "7.0.2"
   }

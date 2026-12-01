@@ -1,24 +1,25 @@
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import type { Permission } from "peal-contract";
 
 import { PostImport } from "#components/posts/post-import.tsx";
 import { Link } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
-// What an import asks of the member.
-const needed: readonly Permission[] = [
+// What an import asks of the member: to give posts their time, and to read
+// the workspace's posts and channels.
+const needed: readonly string[] = [
   "post:schedule",
   "post:read",
-  "channel:read",
+  "social-accounts:read",
 ];
 
-// Imports posts from a CSV file through `posts.import`, which needs
-// post:schedule, post:read and channel:read: anyone else finds no page.
+// Imports posts from a CSV file: each row's post sent as the composer
+// sends one, which needs post:schedule; anyone without what an import
+// asks finds no page.
 const PostImportPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/posts/import">) => {
@@ -28,7 +29,7 @@ const PostImportPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { membership } = await viewerOf(locale, workspaceId);
 
   if (
     !needed.every((permission) => membership.permissions.includes(permission))
@@ -41,7 +42,7 @@ const PostImportPage = async ({
   return (
     <div className="flex flex-col gap-8">
       <Link
-        href={workspacePath(membership.slug, "/posts")}
+        href={workspacePath(membership.id, "/posts")}
         className="text-muted-foreground self-start text-sm underline-offset-4 hover:underline"
       >
         {t("allPosts")}

@@ -1,14 +1,11 @@
-import { Effect, Option } from "effect";
 import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
-import { ChannelPlatformSchema } from "peal-contract";
+import { ChannelPlatformSchema } from "peal-contract/platform";
+import { connectSocialAccounts } from "peal-domain-social-accounts/Permissions";
 
-import { currentUser } from "#auth/session.ts";
 import { NewChannel } from "#components/channels/new-channel.tsx";
-import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
-import { docsUrlConfig } from "#shell/docs-url.ts";
-import { workspaceAt } from "#shell/workspace-path.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // The platform an address names, or none for a word no channel connects to.
 const platformOf = (word: string) =>
@@ -16,7 +13,8 @@ const platformOf = (word: string) =>
 
 export { platformPageTitle as generateMetadata } from "#shell/page-title.ts";
 
-// One platform's form, under Channels › New channel in the breadcrumb.
+// One platform's form, under Channels › New channel in the breadcrumb;
+// with `?account=`, it connects that channel again.
 const ChannelPlatformPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/channels/new/[platform]">) => {
@@ -27,25 +25,12 @@ const ChannelPlatformPage = async ({
     notFound();
   }
 
-  const me = await currentUser();
-
-  if (Option.isNone(me)) {
-    return redirect({ href: "/login", locale });
-  }
-
-  const workspace = workspaceAt(me.value.workspaces, workspaceId);
-
-  if (workspace === undefined) {
-    notFound();
-  }
-
-  const docsUrl = await Effect.runPromise(docsUrlConfig);
+  const { membership } = await viewerOf(locale, workspaceId);
 
   return (
     <NewChannel
-      workspaceId={workspace.id}
-      canConnect={workspace.permissions.includes("channel:connect")}
-      docsUrl={docsUrl}
+      workspaceId={membership.id}
+      canConnect={membership.permissions.includes(connectSocialAccounts)}
       platform={platform}
     />
   );

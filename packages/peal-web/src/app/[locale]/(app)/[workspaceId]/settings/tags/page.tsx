@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 
 import { TagsSettings } from "#components/tags/tags-settings.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // A workspace's tags, for members who may read its posts. Adding, renaming,
 // recolouring or deleting one takes post:update.
@@ -17,7 +17,7 @@ const TagsPage = async ({
     notFound();
   }
 
-  const workspace = await membershipOf(locale, workspaceId);
+  const { membership: workspace } = await viewerOf(locale, workspaceId);
   const may = new Set(workspace.permissions);
 
   if (!may.has("post:read")) {

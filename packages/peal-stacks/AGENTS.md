@@ -1,0 +1,59 @@
+# Stacks
+
+Peal's stacks: what runs Peal's own instance, one Nx project per folder,
+each with its own guide. Five Alchemy projects, one package per stack or
+tool, have replaced the Pulumi project and will replace the Ansible one;
+the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
+Read the guide of the project a change touches:
+
+- [`app/AGENTS.md`](app/AGENTS.md) (`peal-stacks-app`): the App stack,
+  Peal's server on Docker with its Postgres, the cluster's runners and the
+  telemetry stack, on a developer's machine or on one of Peal's servers.
+- [`account/AGENTS.md`](account/AGENTS.md) (`peal-stacks-account`): what
+  Peal's Cloudflare account holds once: the zones, Access policies and
+  Email Routing. Applied (stage `peal`, Alchemy profile `peal`): Alchemy's
+  state owns what Pulumi made.
+- [`environment/AGENTS.md`](environment/AGENTS.md)
+  (`peal-stacks-environment`): what each environment, sandbox and
+  production, has at Cloudflare: the tunnel, Access applications and R2
+  buckets. Applied (stages `sandbox` and `production`, profile `peal`).
+- [`servers/AGENTS.md`](servers/AGENTS.md) (`peal-stacks-servers`): Peal's
+  two servers: the sandbox's Hetzner Cloud server, declared with its first
+  boot, SSH key and firewall; production's dedicated server, looked up by
+  host name, with its tags and reverse DNS, and its system configured over
+  SSH from the baseline the sandbox's first boot shares.
+- [`uptime/AGENTS.md`](uptime/AGENTS.md) (`peal-stacks-uptime`): the uptime
+  monitor and the public status page, on the sandbox's server, watching
+  production and the sandbox from outside. Replaces the `uptime` role.
+- [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
+  Peal's own Alchemy providers for Grafana, PostHog and Resend, over the
+  `@distilled.cloud` SDKs.
+- [`pulumi/AGENTS.md`](pulumi/AGENTS.md) (`peal-stacks-pulumi`): frozen.
+  The Account and Environment stacks adopted everything it made: never run
+  `pulumi up` again, or the two owners undo each other. Its stacks stay
+  until the owner retires them.
+- [`ansible/AGENTS.md`](ansible/AGENTS.md) (`peal-stacks-ansible`): what
+  configured and released production's old server. No step of the move to
+  the App stack runs it; it is deleted once the move's rollback window has
+  closed (`app/CUTOVER.md`, "After the window"). Change nothing there.
+
+A new stack or tool gets a folder and an Nx project of its own
+(`peal-stacks-<name>`), not a subfolder of another project.
+
+Secrets stay on the server that generated them (the root `AGENTS.md`), with
+one exception: in a planned move from one of Peal's servers to its
+replacement, `/srv/peal/secrets.env` goes from the old server to the new
+one, as the restore runbook's "A planned move" says
+([`ansible/runbooks/restore-database.md`](ansible/runbooks/restore-database.md#a-planned-move)):
+a pipe between two SSH sessions, written on the new server as root with
+mode 600, never shown or passed through GitHub, a file on another machine
+or a chat, and deleted from the old server once the copy is checked.
+The move to the App stack carries one value the same way, EmDash's key,
+piped from the SSH session into the owner's Proton Pass vault and given
+to the stack from there ([`app/CUTOVER.md`](app/CUTOVER.md)). Nothing
+else is ever carried.
+
+The App stack's server stages keep their own secrets in Proton Pass too
+(`App stack · <stage>`, `app/scripts/keep-secrets.ts`), and production's
+deploy reads every setting from there (`app/production.pass.env`,
+`app/scripts/production.sh`): never a copy in a file.

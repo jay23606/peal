@@ -1,0 +1,43 @@
+{
+  "name": "peal-mcp",
+  "private": true,
+  "description": "The MCP server over the domain models' Apis, with its own expose lists.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-mcp"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
+    "effect": "4.1.7",
+    "peal-domain-social-accounts": "workspace:*",
+    "peal-domain-ads": "workspace:*",
+    "peal-domain-analytics": "workspace:*",
+    "peal-domain-assistant": "workspace:*",
+    "peal-domain-audit-logs": "workspace:*",
+    "peal-domain-blogs": "workspace:*",
+    "peal-domain-inbox": "workspace:*",
+    "peal-domain-legal": "workspace:*",
+    "peal-domain-notifications": "workspace:*",
+    "peal-domain-webhooks": "workspace:*",
+    "peal-domain-billing": "workspace:*",
+    "peal-domain-media": "workspace:*",
+    "peal-domain-publishing": "workspace:*",
+    "peal-domain-shared": "workspace:*",
+    "peal-domain-short-links": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "4.1.7",
+    "@effect/vitest": "4.1.7",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

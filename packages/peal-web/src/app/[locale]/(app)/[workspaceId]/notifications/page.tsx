@@ -1,23 +1,22 @@
-import { Option } from "effect";
 import { SettingsIcon } from "lucide-react";
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { buttonVariants } from "peal-ui/components/button";
 
-import { currentUser } from "#auth/session.ts";
 import { NoticeList } from "#components/notices/notice-list.tsx";
 import { PageActions } from "#components/shell/frame-view.tsx";
-import { Link, redirect } from "#i18n/navigation.ts";
+import { Link } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
 import { hrefOf } from "#shell/navigation.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
-import { workspaceAt } from "#shell/workspace-path.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
-// The signed-in person's notifications, across their workspaces, which the
-// list names from GET /api/me, in the frame of the workspace the address
-// names. Anyone signed out is sent to sign in; a workspace they do not
-// belong to is not found.
+// The signed-in person's notifications, across their workspaces, in the
+// frame of the workspace the address names. The list names each notice's
+// workspace from the person's own list (the access model's `Workspaces`).
+// Anyone signed out is sent to sign in; a workspace they do not belong to
+// is not found.
 const NotificationsPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/notifications">) => {
@@ -27,36 +26,21 @@ const NotificationsPage = async ({
     notFound();
   }
 
-  const me = await currentUser();
-
-  if (Option.isNone(me)) {
-    return redirect({ href: "/login", locale });
-  }
-
-  const workspace = workspaceAt(me.value.workspaces, workspaceId);
-
-  if (workspace === undefined) {
-    notFound();
-  }
-
+  const { me, membership } = await viewerOf(locale, workspaceId);
   const t = await getTranslations("Notices.page");
-
-  const workspaces = Object.fromEntries(
-    me.value.workspaces.map(({ id, name }) => [id, name])
-  );
 
   return (
     <>
       <PageActions>
         <Link
-          href={hrefOf(workspace.slug, "notificationSettings")}
+          href={hrefOf(membership.id, "notificationSettings")}
           className={buttonVariants({ size: "sm", variant: "ghost" })}
         >
           <SettingsIcon aria-hidden />
           {t("preferences")}
         </Link>
       </PageActions>
-      <NoticeList workspaces={workspaces} />
+      <NoticeList userId={me.user.id} />
     </>
   );
 };

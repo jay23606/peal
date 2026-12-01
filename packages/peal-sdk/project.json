@@ -2,49 +2,41 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-sdk",
   "projectType": "library",
-  "tags": ["sdk-spec"],
+  "tags": ["sdk"],
+  "implicitDependencies": ["peal-contract"],
   "targets": {
+    "generate": {
+      "command": "bun scripts/generate.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "dependsOn": ["peal-contract:generate"],
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/scripts/**",
+        "{projectRoot}/openapi-ts.config.ts",
+        "{workspaceRoot}/packages/peal-contract/out/openapi.json"
+      ],
+      "outputs": ["{projectRoot}/src/generated", "{projectRoot}/types"]
+    },
+    "build": {
+      "command": "bun scripts/build.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "outputs": ["{projectRoot}/dist"]
+    },
     "typecheck": {
       "command": "tsc --noEmit",
       "options": {
         "cwd": "{projectRoot}"
       }
     },
-    "spec": {
-      "command": "bun scripts/spec.ts",
-      "options": {
-        "cwd": "{projectRoot}"
-      },
-      "dependsOn": [
-        {
-          "projects": ["peal-contract"],
-          "target": "openapi"
-        }
-      ],
-      "cache": false
-    },
     "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "commands": ["bun test scripts", "bun scripts/compat.ts"],
-        "cwd": "{projectRoot}",
-        "parallel": false
-      },
-      "dependsOn": ["spec"],
-      "cache": false
-    },
-    "check": {
-      "command": "bun scripts/check.ts",
+      "command": "vitest run",
       "options": {
         "cwd": "{projectRoot}"
-      },
-      "dependsOn": [
-        {
-          "projects": ["tag:sdk"],
-          "target": "sdk:generate"
-        }
-      ],
-      "cache": false
+      }
     }
   }
 }

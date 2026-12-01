@@ -1,0 +1,55 @@
+import * as HttpApi from "effect/http-api/HttpApi";
+import * as OpenApi from "effect/http-api/OpenApi";
+import { AnalyticsGroup } from "./AnalyticsGroup.ts";
+import { AuditLogsGroup } from "./AuditLogsGroup.ts";
+import { Authentication, RateLimit, RequestValidation } from "./Authentication.ts";
+import { docsLink } from "./docs-link.ts";
+import { MediaGroup } from "./MediaGroup.ts";
+import { QueuesGroup, SignaturesGroup, SocialAccountSetsGroup, TagsGroup } from "./LibraryGroups.ts";
+import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
+import { ShortLinksGroup } from "./ShortLinksGroup.ts";
+import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts";
+import { LookupsGroup } from "./LookupsGroup.ts";
+import { apiVersion } from "./Version.ts";
+import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
+
+/**
+ * Peal's public HTTP API, hand-shaped: a group per resource outside
+ * developers use, each answering in its own schemas, never the models'
+ * replies as they are. The server's handlers call the models' Apis in
+ * process. Its OpenAPI document (`out/openapi.json`) is what the TypeScript
+ * SDK is generated from and the docs' reference renders. Its commands are
+ * audited where they reach their model (`Audited`), as the CLI's and MCP's
+ * are.
+ */
+export class PublicApi extends HttpApi.make("PealPublic")
+  .add(WorkspaceGroup)
+  .add(SocialAccountsGroup)
+  .add(LookupsGroup)
+  .add(ConnectLinksGroup)
+  .add(MediaGroup)
+  .add(PostsGroup)
+  .add(ApprovalsGroup)
+  .add(PendingApprovalsGroup)
+  .add(QueuesGroup)
+  .add(TagsGroup)
+  .add(SignaturesGroup)
+  .add(SocialAccountSetsGroup)
+  .add(UsageGroup)
+  .add(ShortLinksGroup)
+  .add(AnalyticsGroup)
+  .add(AuditLogsGroup)
+  .middleware(RequestValidation)
+  .middleware(Authentication)
+  .middleware(RateLimit)
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "Peal API",
+      version: apiVersion,
+      description:
+        "Schedule posts across social networks, upload their media, and read what went out. Every request sends an API key as `Authorization: Bearer <key>`, acts in the key's workspace (or the one `Peal-Workspace` names), and may send `Peal-Version`. Errors share one envelope: `_tag`, `code`, `message`, `requestId`.",
+      license: { name: "Apache-2.0", url: "https://www.apache.org/licenses/LICENSE-2.0" },
+      externalDocs: docsLink("/developers", "Peal's developer docs"),
+      servers: [{ url: "https://app.peal.social", description: "Peal Cloud" }],
+    }),
+  ) {}

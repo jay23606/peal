@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 
 import { AgentHomeScreen } from "#components/agent/agent-screen.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 const decodeSkill = Schema.decodeUnknownOption(Schema.String);
 
@@ -24,7 +24,7 @@ const AgentPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { me, membership } = await viewerOf(locale, workspaceId);
 
   if (!membership.permissions.includes("assistant:use")) {
     notFound();
@@ -32,8 +32,8 @@ const AgentPage = async ({
 
   return (
     <AgentHomeScreen
-      permissions={membership.permissions}
       skillId={Option.getOrNull(decodeSkill(skill))}
+      userId={me.user.id}
       workspaceId={membership.id}
     />
   );

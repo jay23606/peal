@@ -1,0 +1,15 @@
+---
+# The settings searched for placeholders, by name: those of Peal's servers.
+peal_preflight_names:
+  - ansible_host
+  - hosting_provider
+  - hosting_location
+  - admin_ssh_public_keys
+  - peal_hostnames
+  - cloudflare_access_team
+  - cloudflare_access_aud
+  - peal_mail_from
+  - peal_media_endpoint
+  - peal_backup_endpoint
+  - peal_static_build_args
+  - peal_heartbeat_url

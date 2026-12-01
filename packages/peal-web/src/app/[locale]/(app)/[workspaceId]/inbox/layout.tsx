@@ -3,13 +3,13 @@ import { notFound } from "next/navigation";
 
 import { InboxSplit } from "#components/inbox/inbox-split.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // The workspace's inbox, a split view: the comments people leave under its
-// published posts, the reviews of its locations and its channels' direct
-// messages listed beside the one open, for members who may read them
-// (engagement:read; the messages, engagement:readMessages). Whose messages
-// Peal reads is chosen in the settings (`settings/messages`).
+// published posts and its social accounts' direct messages listed beside
+// the one open, for members who may read them (inbox:read; the messages,
+// messages:read). Whose messages Peal reads is chosen in the settings
+// (`settings/messages`, messages:manage).
 const InboxLayout = async ({
   children,
   params,
@@ -20,17 +20,17 @@ const InboxLayout = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { membership } = await viewerOf(locale, workspaceId);
   const may = new Set(membership.permissions);
 
-  if (!may.has("engagement:read")) {
+  if (!may.has("inbox:read")) {
     notFound();
   }
 
   return (
     <InboxSplit
-      mayChooseChannels={may.has("channel:connect")}
-      mayReadMessages={may.has("engagement:readMessages")}
+      mayChooseChannels={may.has("messages:manage")}
+      mayReadMessages={may.has("messages:read")}
       workspaceId={membership.id}
     >
       {children}

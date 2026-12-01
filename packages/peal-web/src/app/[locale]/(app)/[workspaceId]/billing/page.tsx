@@ -1,19 +1,17 @@
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
+import { manageBilling, readBilling } from "peal-domain-billing/Grants";
 
-import { currentUser } from "#auth/session.ts";
 import { termsUrlConfig } from "#billing/terms.ts";
 import { BillingScreen } from "#components/billing/billing-screen.tsx";
-import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
-import { workspaceAt } from "#shell/workspace-path.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // A workspace's billing, for members with billing:read: its plan, what it
-// uses of it, and, for those with billing:manage, orders, checkout, the
-// billing portal, cancelling and withdrawing. Stripe sends the browser back
-// here with ?checkout=done.
+// used this month, and, for those with billing:manage, the order and the
+// billing portal. Stripe sends the browser back here with ?checkout=done.
 const BillingPage = async ({
   params,
   searchParams,
@@ -24,18 +22,9 @@ const BillingPage = async ({
     notFound();
   }
 
-  const me = await currentUser();
+  const { membership } = await viewerOf(locale, workspaceId);
 
-  if (Option.isNone(me)) {
-    return redirect({ href: "/login", locale });
-  }
-
-  const workspace = workspaceAt(me.value.workspaces, workspaceId);
-
-  if (
-    workspace === undefined ||
-    !workspace.permissions.includes("billing:read")
-  ) {
+  if (!membership.permissions.includes(readBilling)) {
     notFound();
   }
 
@@ -44,11 +33,10 @@ const BillingPage = async ({
 
   return (
     <BillingScreen
-      workspaceId={workspace.id}
-      canManage={workspace.permissions.includes("billing:manage")}
+      workspaceId={membership.id}
+      canManage={membership.permissions.includes(manageBilling)}
       checkedOut={checkout === "done"}
       termsUrl={termsUrl}
-      userId={me.value.user.id}
     />
   );
 };

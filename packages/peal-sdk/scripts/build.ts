@@ -1,22 +1,33 @@
-// Builds one language's SDK as its registry would receive it, then loads it:
-// `bun scripts/build.ts <language>`. Python builds with the workspace's uv;
-// the others in their language's image, so nobody installs seven toolchains
-// to work on Peal.
+// Builds the package npm gets, in dist/: the SDK compiled to JavaScript
+// (ES modules) with its declarations (tsconfig.build.json, on this
+// package's TypeScript 6), the published package.json (scripts/manifest.ts),
+// and the README, the changelog, the licence and its notice. The release
+// workflow packs and publishes dist/ as it is.
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { $ } from "bun";
 
-import { runInContainer, sdkRoot } from "./container.ts";
-import { languageNamed } from "./languages.ts";
+import { publishedManifest } from "./manifest.ts";
 
-const language = languageNamed(Bun.argv[2]);
-const { build } = language;
+const root = path.join(import.meta.dirname, "..");
+const dist = path.join(root, "dist");
 
-await (build.kind === "host"
-  ? $`sh -c ${build.script}`.cwd(path.join(sdkRoot, language.name))
-  : runInContainer({
-      arguments: ["sh", "-c", build.script],
-      environment: build.environment,
-      image: build.image,
-      workdir: `/sdk/${language.name}`,
-    }));
+rmSync(dist, { force: true, recursive: true });
+
+await $`bunx tsc -p tsconfig.build.json`.cwd(root);
+
+writeFileSync(
+  path.join(dist, "package.json"),
+  `${JSON.stringify(
+    publishedManifest(readFileSync(path.join(root, "package.json"), "utf-8")),
+    undefined,
+    2
+  )}\n`
+);
+
+for (const file of ["README.md", "CHANGELOG.md", "LICENSE", "NOTICE"]) {
+  copyFileSync(path.join(root, file), path.join(dist, file));
+}
+
+console.log(`Built ${path.relative(root, dist)}`);

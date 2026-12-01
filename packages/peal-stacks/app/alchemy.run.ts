@@ -1,0 +1,95 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as Docker from "@alchemy.run/docker";
+import * as Cluster from "@alchemy.run/effect-cluster";
+import * as Alchemy from "alchemy";
+import * as Command from "alchemy/Command";
+import { Stage } from "alchemy/Stage";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Output from "alchemy/Output";
+import * as Redacted from "effect/Redacted";
+import { ServerHost } from "peal-server/Docker/Engine";
+import { withoutImageSettings } from "peal-server/Docker/ImageSettings";
+import { BackupRepository, ServerPlatform } from "peal-server/Docker/Postgres";
+import { kindOf } from "peal-server/Docker/Settings";
+import { SteadyBuilds } from "peal-server/Docker/SteadyBuild";
+import * as Grafana from "peal-stacks-providers/Grafana/Providers";
+import { Environment } from "peal-stacks-environment/Stack";
+import { Servers } from "peal-stacks-servers/Stack";
+import { app } from "./src/App.ts";
+import { StageSettings } from "./src/Secrets.ts";
+import { App } from "./src/Stack.ts";
+
+/**
+ * A server's stage keeps its state where the stacks before it keep theirs,
+ * in Cloudflare's encrypted state store, which is also where it reads their
+ * outputs; a developer's stage keeps it in `.alchemy/` here.
+ */
+const state = Layer.unwrap(
+  Effect.gen(function* () {
+    const stage = yield* Stage;
+    // Peal's own servers keep their state at Cloudflare; a developer's stage
+    // and a self-hoster's keep theirs in `.alchemy/` here.
+    return kindOf(stage) === "sandbox" || kindOf(stage) === "production" ? Cloudflare.state() : Alchemy.localState();
+  }),
+);
+
+/**
+ * The App stack: Peal's server on a one-node Docker swarm, one program for
+ * every kind of stage (`src/App.ts`), its differences in the stage's
+ * settings (`peal-server/Docker/Settings`). Run it through the package's
+ * Nx targets, which give each checkout its own stage, or with
+ * `--stage sandbox` / `--stage production` from the operator's machine
+ * (AGENTS.md).
+ */
+export default App.make(
+  {
+    // Command runs what a deploy does on this machine: loading the images it
+    // builds here into a server's engine (`peal-server/Docker/ShippedImage`).
+    // SteadyBuilds: every build without BuildKit's default attestations, the
+    // runners' image included, so a plan that changes nothing updates nothing.
+    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Grafana.providers(), Command.providers(), SteadyBuilds),
+    state,
+    secrets: [StageSettings, Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
+  },
+  Effect.gen(function* () {
+    const { stage } = yield* Alchemy.Stack;
+    const kind = kindOf(stage);
+    // A developer's stage, and a self-hoster's, need neither the Servers nor the Environment stack.
+    if (kind === "local" || kind === "self-host") return yield* app(undefined);
+    const server = yield* Servers.stage[kind];
+    const environment = yield* Environment.stage[kind];
+    return yield* app(environment).pipe(
+      // The engine where the Servers stack says SSH reaches it: the address
+      // on the sandbox (port 22 open), SSH's own tunnel's host name behind
+      // Access on production. PEAL_DOCKER_HOST still wins over it.
+      Effect.provideService(
+        ServerHost,
+        server.sshTarget.pipe(Output.map((target) => Redacted.value(target))),
+      ),
+      // The backups go to the environment's backups bucket, with its key.
+      Effect.provideService(BackupRepository, {
+        endpoint: environment.r2Endpoint.pipe(Output.map((url) => new URL(url).host)),
+        bucket: environment.backups.bucket,
+        accessKeyId: environment.backups.key.accessKeyId,
+        secretAccessKey: environment.backups.key.secretAccessKey,
+      }),
+      // PostgreSQL restores a backup only on the architecture it was taken
+      // on: Postgres's image is built for the server's, which must be amd64.
+      Effect.provideService(
+        ServerPlatform,
+        server.architecture.pipe(
+          Output.mapEffect((architecture) =>
+            architecture === "amd64"
+              ? Effect.succeed("linux/amd64")
+              : Effect.die(new Error(`The ${kind} server is ${architecture}; Peal's backups are amd64.`)),
+          ),
+        ),
+      ),
+    );
+  }).pipe(
+    // `NODE_ENV` is the runtime image's: never read from this machine, so
+    // never bound onto the Api or the runners (`peal-server/Docker/ImageSettings`).
+    withoutImageSettings,
+  ),
+);

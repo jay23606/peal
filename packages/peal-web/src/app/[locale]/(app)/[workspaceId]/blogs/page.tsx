@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 
 import { BlogsList } from "#components/articles/blogs-list.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // Blogs: the workspace's websites, each opening its articles.
 const BlogsPage = async ({
@@ -16,7 +16,7 @@ const BlogsPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { membership } = await viewerOf(locale, workspaceId);
 
   return <BlogsList workspaceId={membership.id} />;
 };

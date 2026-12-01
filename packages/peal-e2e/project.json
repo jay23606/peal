@@ -2,6 +2,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-e2e",
   "projectType": "application",
+  "tags": [],
   "implicitDependencies": ["peal-server", "peal-site", "peal-web"],
   "targets": {
     "typecheck": {

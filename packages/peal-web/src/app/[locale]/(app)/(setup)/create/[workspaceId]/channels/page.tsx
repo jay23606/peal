@@ -1,14 +1,15 @@
 import { Effect } from "effect";
 import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
+import { readBilling } from "peal-domain-billing/Grants";
+import { connectSocialAccounts } from "peal-domain-social-accounts/Permissions";
 
-import { UpgradePrompts } from "#components/billing/upgrade-prompts.tsx";
 import { SetupCard } from "#components/setup/setup-card.tsx";
 import { setupHiddenPlatformsConfig } from "#home/setup-config.ts";
 import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
-import { setupChannelsPath, workspacePath } from "#shell/workspace-path.ts";
+import { workspacePath } from "#shell/workspace-path.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // A new workspace's second step, once it is made: its channels, connected
 // one sign-in after the other, or skipped for later. A member who may not
@@ -22,30 +23,23 @@ const SetupChannelsPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { membership } = await viewerOf(locale, workspaceId);
 
-  if (!membership.permissions.includes("channel:connect")) {
-    return redirect({ href: workspacePath(membership.slug), locale });
-  }
-
-  // A sign-in's callback page names the workspace by its id, as it is
-  // outside the app's frame, which knows the slugs: the address shows the
-  // slug, as every other one does.
-  if (workspaceId !== membership.slug) {
-    return redirect({ href: setupChannelsPath(membership.slug), locale });
+  // A workspace's addresses hold its id, which the page reads the
+  // membership by: never its slug, which no page reads.
+  if (!membership.permissions.includes(connectSocialAccounts)) {
+    return redirect({ href: workspacePath(membership.id), locale });
   }
 
   const hidden = await Effect.runPromise(setupHiddenPlatformsConfig);
 
   return (
     <div className="mx-auto w-full max-w-xl py-24">
-      <UpgradePrompts current={membership.id}>
-        <SetupCard
-          hidden={hidden}
-          mayReadBilling={membership.permissions.includes("billing:read")}
-          workspaceId={membership.id}
-        />
-      </UpgradePrompts>
+      <SetupCard
+        hidden={hidden}
+        mayReadBilling={membership.permissions.includes(readBilling)}
+        workspaceId={membership.id}
+      />
     </div>
   );
 };

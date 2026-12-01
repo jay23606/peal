@@ -1,0 +1,20 @@
+# Managed by Ansible (peal-stacks).
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+AllowUsers {{ ([admin_user] + (ssh_allow_users_extra | default([]))) | join(' ') }}
+MaxAuthTries 3
+LoginGraceTime 20
+ClientAliveInterval 300
+ClientAliveCountMax 2
+X11Forwarding no
+AllowAgentForwarding no
+# Unix sockets, such as Docker's, which PermitOpen does not cover.
+AllowStreamLocalForwarding no
+AllowTcpForwarding {{ ssh_tcp_forwarding }}
+{% if ssh_tcp_forwarding != 'no' %}
+PermitOpen {{ ssh_permit_open | join(' ') if ssh_permit_open else 'none' }}
+{% endif %}
+PermitTunnel no

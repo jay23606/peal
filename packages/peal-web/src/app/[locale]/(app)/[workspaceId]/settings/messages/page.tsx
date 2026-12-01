@@ -3,12 +3,12 @@ import { notFound } from "next/navigation";
 
 import { MessageSettingsPanel } from "#components/inbox/message-settings.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
-// Whose direct messages Peal reads, for members who connect channels
-// (channel:connect), and which applications may read them, for owners
-// (organization:secure). The inbox lists the conversations.
+// Whose direct messages Peal reads, and which applications may read them,
+// for members who manage them (messages:manage), each switched in
+// person. The inbox lists the conversations.
 const MessageSettingsPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/settings/messages">) => {
@@ -18,19 +18,13 @@ const MessageSettingsPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
-  const may = new Set(membership.permissions);
+  const { membership } = await viewerOf(locale, workspaceId);
 
-  if (!may.has("channel:connect")) {
+  if (!membership.permissions.includes("messages:manage")) {
     notFound();
   }
 
-  return (
-    <MessageSettingsPanel
-      mayAllowApplications={may.has("organization:secure")}
-      workspaceId={membership.id}
-    />
-  );
+  return <MessageSettingsPanel workspaceId={membership.id} />;
 };
 
 export const generateMetadata = workspacePageTitle("messages");

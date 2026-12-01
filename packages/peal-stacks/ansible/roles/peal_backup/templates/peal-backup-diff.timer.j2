@@ -1,0 +1,13 @@
+# Managed by Ansible (peal-stacks). A differential backup, of what changed
+# since the last full one, every other day.
+[Unit]
+Description=Differential backup of the Peal database, daily
+
+[Timer]
+OnCalendar=Mon..Sat *-*-* 02:15:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+Unit=peal-backup@diff.service
+
+[Install]
+WantedBy=timers.target

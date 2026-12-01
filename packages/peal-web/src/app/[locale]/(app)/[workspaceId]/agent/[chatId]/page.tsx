@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 
 import { AgentChatScreen } from "#components/agent/agent-screen.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // One of the person's chats with the agent. Its messages are read in the
 // browser with the person's session: nobody else reads them, so the
@@ -18,7 +18,7 @@ const AgentChatPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { me, membership } = await viewerOf(locale, workspaceId);
 
   if (!membership.permissions.includes("assistant:use")) {
     notFound();
@@ -28,7 +28,7 @@ const AgentChatPage = async ({
     <AgentChatScreen
       key={chatId}
       chatId={chatId}
-      permissions={membership.permissions}
+      userId={me.user.id}
       workspaceId={membership.id}
     />
   );

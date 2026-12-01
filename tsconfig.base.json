@@ -34,6 +34,11 @@
         // each module the code uses, by name, so one it starts to use warns
         // until it is added here.
         "allowedUnstableApis": [
+          "@effect/ai-anthropic/AnthropicClient",
+          "@effect/ai-anthropic/AnthropicLanguageModel",
+          "@effect/ai-openai-compat/OpenAiClient",
+          "@effect/ai-openai-compat/OpenAiLanguageModel",
+          "@effect/ai-openai/Generated",
           "@effect/atom-react/Hooks",
           "@effect/atom-react/ReactHydration",
           "@effect/atom-react/RegistryContext",
@@ -44,6 +49,8 @@
           "@effect/platform-bun/BunServices",
           "@effect/platform-node-shared/NodeChildProcessSpawner",
           "@effect/platform-node-shared/NodeFileSystem",
+          "@effect/platform-node/NodeHttpServer",
+          "@effect/platform-node/NodeServices",
           "@effect/sql-pg/PgClient",
           "@effect/vitest",
           "effect/ai/AiError",
@@ -86,6 +93,7 @@
           "effect/cluster/Snowflake",
           "effect/cluster/SqlMessageStorage",
           "effect/cluster/SqlRunnerStorage",
+          "effect/cluster/TestRunner",
           "effect/crypto/Aead",
           "effect/crypto/Cipher",
           "effect/crypto/Digest",
@@ -135,6 +143,8 @@
           "effect/reactivity/Hydration",
           "effect/reactivity/Reactivity",
           "effect/rpc/Rpc",
+          "effect/rpc/RpcMiddleware",
+          "effect/socket/Socket",
           "effect/sql/SqlClient",
           "effect/sql/SqlError",
           "effect/sql/Statement",
@@ -152,6 +162,16 @@
           "@effect/platform-bun/BunDns",
           "effect/ai/McpClient",
           "effect/net/Dns"
+        ],
+        // Alchemy's packages name their own copies of these distilled
+        // packages (built from its submodule, served by pkg.alchemy.run, by
+        // URL, which Bun's overrides cannot replace), and Peal installs
+        // distilled's main beside them: two copies wherever the stacks import
+        // both. The language service warns once their version labels differ.
+        "allowedDuplicatedPackages": [
+          "@distilled.cloud/aws4signer",
+          "@distilled.cloud/core",
+          "@distilled.cloud/s3"
         ]
       }
     ]

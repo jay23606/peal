@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { StaffNav } from "#components/staff/staff-nav.tsx";
 import { TwoStepTurnOnHere } from "#components/two-step/turn-on-here.tsx";
 import { routing } from "#i18n/routing.ts";
-import { answersLegalRequests, consoleVisitor } from "#staff/server.ts";
+import { consoleVisitor } from "#staff/server.ts";
 
 export const generateMetadata = async ({
   params,
@@ -22,10 +22,11 @@ export const generateMetadata = async ({
   return { robots: { follow: false, index: false }, title: t("title") };
 };
 
-// The staff console, for staff in their own session only: anyone else,
-// signed in or not, gets the not-found page, as the API answers them 404;
-// staff without two-step verification, where the server requires it of
-// them, the way to turn it on.
+// The staff console, for staff in their own session only (their account's
+// roles hold `admin`): anyone else, signed in or not, staff acting as
+// someone included, gets the not-found page, as the staff calls answer
+// them nothing; staff without two-step verification, where the server
+// requires it of them, the way to turn it on.
 // Cloudflare Access guards /admin too on Peal's own servers.
 const StaffLayout = async ({
   children,
@@ -54,8 +55,6 @@ const StaffLayout = async ({
     );
   }
 
-  const legal = await answersLegalRequests();
-
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -64,7 +63,7 @@ const StaffLayout = async ({
           {t("signedInAs", { email: visitor.email })}
         </p>
       </div>
-      <StaffNav legal={legal} />
+      <StaffNav legal={visitor.legal} />
       {children}
     </div>
   );

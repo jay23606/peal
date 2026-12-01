@@ -3,12 +3,12 @@ import { notFound } from "next/navigation";
 
 import { CommentRulesSettings } from "#components/comment-rules/comment-rules-settings.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
-// A workspace's comment rules, for members who read the inbox; starting,
-// pausing and stopping one takes engagement:reply, and giving one a
-// private message engagement:message too.
+// A workspace's comment rules (the inbox model's automations), for
+// members who read the inbox (inbox:read); starting, pausing and stopping
+// one takes inbox:reply.
 const CommentRulesPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/settings/comment-rules">) => {
@@ -18,18 +18,16 @@ const CommentRulesPage = async ({
     notFound();
   }
 
-  const workspace = await membershipOf(locale, workspaceId);
-  const may = new Set(workspace.permissions);
+  const { membership } = await viewerOf(locale, workspaceId);
 
-  if (!may.has("engagement:read")) {
+  if (!membership.permissions.includes("inbox:read")) {
     notFound();
   }
 
   return (
     <CommentRulesSettings
-      workspaceId={workspace.id}
-      mayChange={may.has("engagement:reply")}
-      mayMessage={may.has("engagement:message")}
+      mayChange={membership.permissions.includes("inbox:reply")}
+      workspaceId={membership.id}
     />
   );
 };

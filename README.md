@@ -8,7 +8,7 @@
 
 <p align="center">
   Schedule social posts with your team.<br />
-  Peal is fair source, so you can also run it yourself.
+  Peal is open source, so you can also run it yourself.
 </p>
 
 <p align="center">
@@ -26,8 +26,7 @@
 
 <p align="center">
   <a href="https://github.com/peal-social/peal/actions/workflows/ci.yml"><img src="https://github.com/peal-social/peal/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue" alt="Licence: FSL-1.1-ALv2" /></a>
-  <a href="packages/peal-sdk"><img src="https://img.shields.io/badge/SDKs-Apache--2.0-green" alt="SDKs: Apache-2.0" /></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Licence: Apache-2.0" /></a>
   <a href="https://www.npmjs.com/package/@peal-social/sdk"><img src="https://img.shields.io/npm/v/@peal-social/sdk?label=@peal-social/sdk" alt="@peal-social/sdk on npm" /></a>
 </p>
 
@@ -213,18 +212,18 @@ Here's the rest of what you can do, grouped by the job it helps with:
 ## Official Peal SDKs
 
 The SDKs are generated from the API contract and published to each
-language's registry. They're under Apache-2.0, unlike the rest of the
+language's registry. They're under Apache-2.0, like the rest of the
 repository. Pick yours:
 
 <p align="center">
-  <a href="packages/peal-sdk/node"><img src="https://img.shields.io/badge/TypeScript-%40peal--social%2Fsdk-3178C6?style=for-the-badge&logo=typescript&logoColor=white" height="32" alt="TypeScript / JavaScript" /></a>
-  <a href="packages/peal-sdk/python"><img src="https://img.shields.io/badge/Python-peal--sdk-3776AB?style=for-the-badge&logo=python&logoColor=white" height="32" alt="Python" /></a>
-  <a href="packages/peal-sdk/go"><img src="https://img.shields.io/badge/Go-peal--sdk-00ADD8?style=for-the-badge&logo=go&logoColor=white" height="32" alt="Go" /></a>
-  <a href="packages/peal-sdk/ruby"><img src="https://img.shields.io/badge/Ruby-peal-CC342D?style=for-the-badge&logo=ruby&logoColor=white" height="32" alt="Ruby" /></a>
-  <a href="packages/peal-sdk/java"><img src="https://img.shields.io/badge/Java-social.peal-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" height="32" alt="Java" /></a>
-  <a href="packages/peal-sdk/php"><img src="https://img.shields.io/badge/PHP-peal--social%2Fpeal-777BB4?style=for-the-badge&logo=php&logoColor=white" height="32" alt="PHP" /></a>
-  <a href="packages/peal-sdk/dotnet"><img src="https://img.shields.io/badge/.NET-Peal-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" height="32" alt=".NET" /></a>
-  <a href="packages/peal-sdk/rust"><img src="https://img.shields.io/badge/Rust-peal--sdk-000000?style=for-the-badge&logo=rust&logoColor=white" height="32" alt="Rust" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/node"><img src="https://img.shields.io/badge/TypeScript-%40peal--social%2Fsdk-3178C6?style=for-the-badge&logo=typescript&logoColor=white" height="32" alt="TypeScript / JavaScript" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/python"><img src="https://img.shields.io/badge/Python-peal--sdk-3776AB?style=for-the-badge&logo=python&logoColor=white" height="32" alt="Python" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/go"><img src="https://img.shields.io/badge/Go-peal--sdk-00ADD8?style=for-the-badge&logo=go&logoColor=white" height="32" alt="Go" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/ruby"><img src="https://img.shields.io/badge/Ruby-peal-CC342D?style=for-the-badge&logo=ruby&logoColor=white" height="32" alt="Ruby" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/java"><img src="https://img.shields.io/badge/Java-social.peal-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" height="32" alt="Java" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/php"><img src="https://img.shields.io/badge/PHP-peal--social%2Fpeal-777BB4?style=for-the-badge&logo=php&logoColor=white" height="32" alt="PHP" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/dotnet"><img src="https://img.shields.io/badge/.NET-Peal-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" height="32" alt=".NET" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/rust"><img src="https://img.shields.io/badge/Rust-peal--sdk-000000?style=for-the-badge&logo=rust&logoColor=white" height="32" alt="Rust" /></a>
 </p>
 
 Here's the Node.js client asking the API who your key belongs to:
@@ -245,25 +244,28 @@ publishes them.
 
 ## Self-hosting
 
-Peal runs anywhere Docker does. You'll need:
+Peal runs as the App stack, an [Alchemy](https://alchemy.run) stack that
+deploys the server, its Postgres, its telemetry and the web app on a one-node
+Docker swarm, from your machine to your server over SSH. You'll need:
 
-- a server with Docker Engine 28 and Compose 2.35 or later, and a domain
+- a server with Docker Engine in swarm mode, reachable over SSH, and a domain
   pointing at it;
-- Postgres (included in the stack) and an S3-compatible store;
+- an S3-compatible store (the stack brings Postgres);
 - a way to send email: SMTP or Resend.
 
 Billing, captcha, the writing assistant, ads and telemetry stay off until you
 set them up. Until then nothing is limited, and nothing is sent to those
 services.
 
-Clone the repository, copy the settings file outside it and fill it in, then
-start the stack:
+Clone the repository, export the stage's settings (`PEAL_STAGE_KIND=self-host`,
+`PUBLIC_URL`, `MAIL_FROM`, `PEAL_DOCKER_HOST`, the store's and the mail's),
+then plan and deploy your stage:
 
 ```sh
-git clone https://github.com/peal-social/peal.git && cd peal/packages/peal-docker
-mkdir -p /srv/peal && cp self-host.env.example /srv/peal/peal.env   # then fill it in
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env up --build --detach --wait
+git clone https://github.com/peal-social/peal.git && cd peal && bun install --frozen-lockfile
+cd packages/peal-stacks/app
+alchemy plan --stage <stage>     # read what it would change
+alchemy deploy --stage <stage>
 ```
 
 Caddy then serves Peal on your domain, with a Let's Encrypt certificate. The
@@ -299,19 +301,14 @@ Here's where to read more, ask for help or report a problem:
 
 ## Licensing
 
-Peal is the licensor. The repository has two licences, and this table says
-which part is under which:
-
-| Part                                                         | Licence                                                                                                  |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Everything, unless a folder below has a `LICENSE` of its own | [FSL-1.1-ALv2](LICENSE.md): any use but a competing service, and Apache-2.0 two years after each release |
-| [`peal-contract`](packages/peal-contract), the API contract  | [Apache-2.0](packages/peal-contract/LICENSE)                                                             |
-| [`peal-sdk`](packages/peal-sdk), the SDKs                    | [Apache-2.0](packages/peal-sdk/LICENSE)                                                                  |
-| [`peal-skills`](packages/peal-skills), the plugin and skill  | [Apache-2.0](packages/peal-skills/LICENSE)                                                               |
-
-Peal is fair source, not open source. You can use, change and self-host it
-for anything except offering it to others as a competing service. Each
-release becomes Apache-2.0 two years after it ships.
+Peal is open source under the [Apache License 2.0](LICENSE.md), with a
+[`NOTICE`](NOTICE) naming Peal as its copyright holder. Every part of the
+repository is under it: the server, the web app, the API contract, the SDKs
+on `main`, and the plugin and skill. You can use, change, self-host and
+share it for anything, as the licence says. A folder that is installed or
+copied on its own, such as [`peal-contract`](packages/peal-contract) and
+[`peal-skills`](packages/peal-skills), carries its own copy of the
+`LICENSE` and a `NOTICE`.
 
 The web app's video editor runs on Shotstack's Studio SDK
 (`@shotstack/shotstack-studio`), which is not Peal's and comes under its
@@ -324,7 +321,4 @@ competes with Shotstack's, and a self-hoster who runs the editor takes them
 on too. The editor renders every video through the workspace's own Shotstack
 account, never in the browser.
 
-The SDKs are generated from the contract's OpenAPI document, so the contract
-is Apache-2.0 too. What an SDK user installs, and the API description it
-comes from, carry no FSL terms. Each `package.json` names its licence, and
-each Apache-2.0 package has a `NOTICE` naming Peal as its copyright holder.
+Each `package.json` names its licence, `Apache-2.0`.

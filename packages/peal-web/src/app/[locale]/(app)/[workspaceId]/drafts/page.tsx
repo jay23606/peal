@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
-import { postViewPath } from "#posts/post-list-filter.ts";
+import { postViewPath } from "#publishing/standing.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
 
 // Drafts are a tab of Posts: an address kept from before opens it there.

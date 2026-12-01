@@ -1,0 +1,45 @@
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Layer from "effect/Layer";
+import { PublicApi } from "peal-contract/PublicApi";
+import { AnalyticsGroupLive } from "./AnalyticsGroupLive.ts";
+import { AnswersLive } from "./Answers.ts";
+import { AuditLogsLive } from "./AuditLogs.ts";
+import { QueuesGroupLive, SignaturesGroupLive, SocialAccountSetsGroupLive, TagsGroupLive } from "./LibraryGroupsLive.ts";
+import { MediaGroupLive } from "./MediaGroupLive.ts";
+import { PublicMiddlewareLive } from "./Middleware.ts";
+import { ApprovalsGroupLive, PendingApprovalsGroupLive, PostsGroupLive } from "./PostsGroupLive.ts";
+import { ShortLinksGroupLive } from "./ShortLinksGroupLive.ts";
+import { ConnectLinksGroupLive, SocialAccountsGroupLive } from "./SocialAccountsGroupLive.ts";
+import { LookupsGroupLive } from "./LookupsGroupLive.ts";
+import { UsageGroupLive, WorkspaceGroupLive } from "./WorkspaceGroupsLive.ts";
+
+/** Every group of the public API, with the middlewares it declares. */
+export const PublicGroupsLive = Layer.mergeAll(
+  WorkspaceGroupLive,
+  SocialAccountsGroupLive,
+  LookupsGroupLive,
+  ConnectLinksGroupLive,
+  MediaGroupLive,
+  PostsGroupLive,
+  ApprovalsGroupLive,
+  PendingApprovalsGroupLive,
+  QueuesGroupLive,
+  TagsGroupLive,
+  SignaturesGroupLive,
+  SocialAccountSetsGroupLive,
+  UsageGroupLive,
+  ShortLinksGroupLive,
+  AnalyticsGroupLive,
+  AuditLogsLive,
+).pipe(Layer.provideMerge(PublicMiddlewareLive));
+
+/**
+ * The public API served: its routes, its document at
+ * `/api/v1/openapi.json`, and the answers layer, which covers every route
+ * of the server (request ids, refused path spellings) and the public API's
+ * own (version, deprecation, body limits, the error envelope).
+ */
+export const PublicApiLive = Layer.mergeAll(
+  HttpApiBuilder.layer(PublicApi, { openapiPath: "/api/v1/openapi.json" }).pipe(Layer.provide(PublicGroupsLive)),
+  AnswersLive,
+);

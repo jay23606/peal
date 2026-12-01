@@ -1,27 +1,26 @@
-import { DateTime, Effect } from "effect";
+import { Effect, Option } from "effect";
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { buttonVariants } from "peal-ui/components/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "peal-ui/components/table";
 
-import { AuditTable } from "#components/staff/audit-table.tsx";
+import { StaffRefused } from "#api/staff.ts";
+import { currentUser } from "#auth/session.ts";
 import { Instant } from "#components/staff/instant.tsx";
 import { Fact, Section } from "#components/staff/section.tsx";
+import { StaffEntriesView } from "#components/staff/staff-entries.tsx";
 import { UserActions } from "#components/staff/user-actions.tsx";
 import { Link } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
+import { staffEntries } from "#staff/reads.ts";
+import { holdsRole } from "#staff/roles.ts";
 import { staffRead } from "#staff/server.ts";
+import { userOf } from "#staff/users.ts";
 
-// One account: who it is, its ban, its workspaces and sessions, what staff
-// may do to it, and what staff did. Never what it wrote.
+// One account, as staff read it when its person asks for help: who they
+// are, how they sign in, two-step verification, a ban, the sessions open,
+// the workspaces they are in, and what staff did to it; and what staff do
+// to it: ban it or lift the ban, and act as it.
 const UserPage = async ({
   params,
 }: PageProps<"/[locale]/admin/users/[userId]">) => {
@@ -31,22 +30,27 @@ const UserPage = async ({
     notFound();
   }
 
-  const { history, staff, user } = await staffRead((client) =>
-    Effect.all(
-      {
-        history: client.audit({ query: { targetId: userId } }),
-        staff: client.session(),
-        user: client.user({ params: { userId } }),
-      },
-      { concurrency: "unbounded" }
-    )
+  const { done, user } = await staffRead((target) =>
+    Effect.all({
+      done: staffEntries(target, { targetId: userId }, undefined),
+      user: userOf(target, userId).pipe(
+        Effect.catchIf(
+          (failure): failure is StaffRefused =>
+            failure instanceof StaffRefused && failure.tag === "UserNotFound",
+          () => Effect.succeed(null)
+        )
+      ),
+    })
   );
 
-  const t = await getTranslations("Staff.user");
-  const actions = await getTranslations("Staff.actions");
-  const roles = await getTranslations("WorkspaceSettings");
-  const staffT = await getTranslations("Staff");
-  const twoStep = await getTranslations("TwoStep");
+  if (user === null) {
+    notFound();
+  }
+
+  const t = await getTranslations("Staff.users");
+  const actions = await getTranslations("Staff.accountActions");
+  const visitor = await currentUser();
+  const self = Option.exists(visitor, (me) => me.user.id === user.userId);
 
   return (
     <div className="flex flex-col gap-6">
@@ -59,100 +63,78 @@ const UserPage = async ({
             {t("back")}
           </Link>
         </div>
-        <h1 className="text-3xl font-semibold tracking-tight">{user.name}</h1>
-        <p className="text-muted-foreground">{t("minimisation")}</p>
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {user.name ?? user.userId}
+        </h1>
+        <p className="text-muted-foreground">{user.email ?? ""}</p>
       </div>
-      <Section title={t("profileTitle")}>
+      <Section title={t("accountTitle")}>
         <dl className="grid gap-4 sm:grid-cols-3">
-          <Fact label={t("email")}>
-            {user.email} (
-            {t("emailVerified", { verified: String(user.emailVerified) })})
+          <Fact label={t("id")}>
+            <code className="font-mono">{user.userId}</code>
           </Fact>
-          <Fact label={t("language")}>
-            {t("languageName", { locale: user.locale })}
+          <Fact label={t("confirmed")}>
+            {t("yesNo", { value: String(user.emailVerified) })}
           </Fact>
-          <Fact label={t("role")}>
-            {t("roleName", { staff: String(user.staff) })}
+          <Fact label={t("signInMethods")}>
+            {user.signInMethods.join(", ")}
           </Fact>
-          <Fact label={t("created")}>
-            <Instant value={DateTime.formatIso(user.createdAt)} />
+          <Fact label={t("twoStep")}>
+            {t("yesNo", { value: String(user.twoStepEnabled) })}
           </Fact>
-          <Fact label={t("lastSignIn")}>
-            {user.lastSignInAt === null ? (
-              staffT("never")
-            ) : (
-              <Instant value={DateTime.formatIso(user.lastSignInAt)} />
-            )}
-          </Fact>
-          <Fact label={t("sessions")}>{user.sessions}</Fact>
-          <Fact label={twoStep("staffField")}>
-            {twoStep("staffValue", { on: String(user.twoStepEnabled) })}
-          </Fact>
+          <Fact label={t("sessions")}>{user.openSessions}</Fact>
+          <Fact label={t("role")}>{user.role ?? t("noRole")}</Fact>
+          {user.createdAt === null ? null : (
+            <Fact label={t("created")}>
+              <Instant value={user.createdAt} />
+            </Fact>
+          )}
+          {user.banned ? (
+            <Fact label={t("banned")}>
+              {user.banReason ?? ""}
+              {user.banExpiresAt === null ? null : (
+                <>
+                  {" · "}
+                  <Instant value={user.banExpiresAt} />
+                </>
+              )}
+            </Fact>
+          ) : null}
         </dl>
-      </Section>
-      <Section title={t("banTitle")}>
-        {user.ban === null ? (
-          <p className="text-sm">{t("notBanned")}</p>
-        ) : (
-          <div className="flex flex-col gap-1 text-sm">
-            {user.ban.expiresAt === null ? (
-              <p>{t("bannedForGood")}</p>
-            ) : (
-              <p>
-                {t("bannedUntil")}{" "}
-                <Instant value={DateTime.formatIso(user.ban.expiresAt)} />
-              </p>
-            )}
-            {user.ban.reason === null ? null : (
-              <p className="text-muted-foreground">
-                {t("banReason", { reason: user.ban.reason })}
-              </p>
-            )}
-          </div>
-        )}
       </Section>
       <Section title={actions("title")}>
         <UserActions
-          banned={user.ban !== null}
-          email={user.email}
-          emailVerified={user.emailVerified}
-          name={user.name}
-          self={user.id === staff.userId}
-          staff={user.staff}
-          twoStepEnabled={user.twoStepEnabled}
-          userId={user.id}
+          banned={user.banned}
+          name={user.name ?? user.email ?? user.userId}
+          self={self}
+          staff={holdsRole(user.role, "admin")}
+          userId={user.userId}
         />
       </Section>
       <Section title={t("workspacesTitle")}>
         {user.workspaces.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("noWorkspace")}</p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("workspaceColumns.name")}</TableHead>
-                <TableHead>{t("workspaceColumns.role")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {user.workspaces.map((workspace) => (
-                <TableRow key={workspace.id}>
-                  <TableCell>
-                    <Link href={`/admin/workspaces/${workspace.id}`}>
-                      {workspace.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    {roles("role", { role: workspace.role })}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <ul className="divide-y rounded-md border">
+            {user.workspaces.map((workspace) => (
+              <li
+                key={workspace.workspaceId}
+                className="flex justify-between gap-2 px-4 py-2 text-sm"
+              >
+                <Link
+                  href={`/admin/workspaces/${encodeURIComponent(workspace.workspaceId)}`}
+                  className="underline underline-offset-4"
+                >
+                  {workspace.name}
+                </Link>
+                <span className="text-muted-foreground">{workspace.role}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </Section>
-      <Section title={t("historyTitle")}>
-        <AuditTable events={history.items} />
+      <Section title={t("auditTitle")}>
+        <StaffEntriesView entries={done.entries} />
       </Section>
     </div>
   );

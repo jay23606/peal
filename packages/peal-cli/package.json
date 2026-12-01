@@ -2,28 +2,47 @@
   "name": "peal-cli",
   "version": "0.1.0",
   "private": true,
-  "homepage": "https://peal.social",
+  "description": "The peal command over the domain models' Apis, with its own expose lists.",
+  "homepage": "https://docs.peal.social/developers/cli",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",
     "directory": "packages/peal-cli"
   },
   "type": "module",
-  "imports": {
-    "#package.json": "./package.json",
-    "#*": "./src/*"
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "bin": {
+    "peal": "./src/bin.ts"
   },
   "dependencies": {
-    "@effect/platform-bun": "4.1.5",
-    "effect": "4.1.5",
-    "peal-contract": "workspace:*"
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
+    "@effect/platform-bun": "4.1.7",
+    "effect": "4.1.7",
+    "peal-domain-social-accounts": "workspace:*",
+    "peal-domain-ads": "workspace:*",
+    "peal-domain-analytics": "workspace:*",
+    "peal-domain-assistant": "workspace:*",
+    "peal-domain-audit-logs": "workspace:*",
+    "peal-domain-blogs": "workspace:*",
+    "peal-domain-inbox": "workspace:*",
+    "peal-domain-legal": "workspace:*",
+    "peal-domain-notifications": "workspace:*",
+    "peal-domain-webhooks": "workspace:*",
+    "peal-domain-billing": "workspace:*",
+    "peal-domain-media": "workspace:*",
+    "peal-domain-publishing": "workspace:*",
+    "peal-domain-shared": "workspace:*",
+    "peal-domain-short-links": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-node-shared": "4.1.5",
-    "@effect/vitest": "4.1.5",
-    "@types/bun": "1.4.5",
+    "@effect/platform-node": "4.1.7",
+    "@effect/vitest": "4.1.7",
+    "@types/node": "26.6.6",
     "typescript": "7.0.2",
     "vitest": "5.1.1"
   }

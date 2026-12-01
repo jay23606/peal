@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 
 import { ArticleScreen } from "#components/articles/article-screen.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // Writes a new article for the blog's website.
 const NewArticlePage = async ({
@@ -16,13 +16,13 @@ const NewArticlePage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { membership } = await viewerOf(locale, workspaceId);
 
   return (
     <div className="flex flex-col gap-8">
       <ArticleScreen
         articleId={undefined}
-        channelId={channelId}
+        site={channelId}
         permissions={membership.permissions}
         workspaceId={membership.id}
       />

@@ -1,0 +1,416 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { assert, describe, it } from "@effect/vitest";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { UserId } from "peal-domain-shared/User.id";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { Allowance } from "../src/Allowance/Allowance.external.ts";
+import { Announcements, type Fact } from "../src/Announcements.ts";
+import { Reader } from "../src/Feeds/Reader.external.ts";
+import { Likes } from "../src/FollowUps/Likes.external.ts";
+import { Responder } from "../src/FollowUps/Responder.external.ts";
+import { Lookups } from "../src/Lookup/Lookups.external.ts";
+import { Files } from "../src/Post/Files.external.ts";
+import { Members } from "../src/Post/Members.external.ts";
+import { MemoryPostIndex } from "../src/Post/PostIndex.ts";
+import { Publishing, PublishingHandlers } from "../src/Publishing.model.ts";
+import { Directory } from "../src/Rules/Directory.external.ts";
+import { Platform } from "../src/Send/Platform.external.ts";
+import { Reach } from "../src/Rules/Reach.external.ts";
+import { ApprovalChanged } from "../src/Approval/ApprovalChanged.rejection.ts";
+import { Approvals } from "../src/Approval/Approvals.view.ts";
+import { ApprovalHistory } from "../src/Approval/ApprovalHistory.view.ts";
+import { ApprovePost, PostApproved } from "../src/Approval/ApprovePost.command.ts";
+import { type Approvals as Choice, ApprovalsChosen, ChooseApprovals } from "../src/Approval/ChooseApprovals.command.ts";
+import { PostRejected, RejectPost } from "../src/Approval/RejectPost.command.ts";
+import { RequestId } from "../src/Approval/Request.id.ts";
+import { Settings } from "../src/Approval/Settings.aggregate.ts";
+import { subjectOf } from "../src/Approval/Subject.ts";
+import { digestOf } from "../src/Duplicates/Digest.ts";
+import { FingerprintDropped } from "../src/Duplicates/DropFingerprint.command.ts";
+import { FingerprintKept } from "../src/Duplicates/FingerprintKept.event.ts";
+import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
+import { Details } from "../src/Post/Details.view.ts";
+import { ApprovalRequested, PlanLimitReached, SchedulePost } from "../src/Post/SchedulePost.command.ts";
+import {
+  answeredUnknown,
+  as,
+  at,
+  author,
+  contributor,
+  created,
+  firstCall,
+  granted,
+  hello,
+  mastodon,
+  november,
+  oneTarget,
+  paris,
+  post,
+  postId,
+  reviewer,
+  scheduleAt,
+  scheduled,
+  scheduler,
+  started,
+  story,
+  ws,
+  standing,
+  known,
+  refused,
+  told,
+} from "./fixtures.ts";
+
+const settings = Settings.ref(ws);
+const fingerprints = Fingerprints.ref(mastodon);
+const subject = subjectOf(hello, oneTarget);
+const request1 = RequestId.make("post-1/approval/1");
+const ten = "2026-11-30T10:00:00Z";
+const reviewerId = UserId.make("reviewer-1");
+const kept = (iso: string) => new FingerprintKept({ postId, digest: digestOf(hello), at: at(iso) });
+const schedule = new SchedulePost({
+  postId,
+  workspaceId: ws,
+  when: { _tag: "Instant", at: at(ten), timeZone: paris },
+  queueId: null,
+});
+const requested = (asker: "person" | "application" = "person") =>
+  new ApprovalRequested({
+    requestId: request1,
+    subjectHash: subject,
+    requestedBy: author,
+    asker,
+    schedule: scheduleAt(ten),
+    revision: 1,
+    slot: null,
+    month: november,
+    freed: { slot: null, month: null },
+  });
+const asReviewer = as(reviewer, "reviewer-1");
+const approve = new ApprovePost({ postId, requestId: request1, subjectHash: subject });
+
+const where = (approvals: Choice) => Story.given(settings, new ApprovalsChosen({ approvals }));
+
+// A post asked for at nine for ten, in a workspace that holds every post.
+const waiting = [
+  Story.clock("2026-11-30T09:00:00Z"),
+  where("always"),
+  Story.given(post, created()),
+  as(scheduler),
+  granted(),
+  known(),
+  Story.when(schedule),
+  Story.then(post, requested()),
+  Story.then(fingerprints, kept(ten)),
+] as const;
+
+describe("the workspace's choice", () => {
+  it.effect("an admin chooses which posts wait; choosing it again records nothing", () =>
+    story(
+      as(["organization:update", "post:read"]),
+      Story.when(new ChooseApprovals({ workspaceId: ws, approvals: "always" })),
+      Story.then(settings, new ApprovalsChosen({ approvals: "always" })),
+      Story.replied({ approvals: "always" as const }),
+      Story.view(Approvals, settings, { approvals: "always" }),
+      Story.when(new ChooseApprovals({ workspaceId: ws, approvals: "always" })),
+      Story.then(settings),
+    ),
+  );
+
+  it.effect("a member without organization:update is refused", () =>
+    story(
+      as(scheduler),
+      Story.when(new ChooseApprovals({ workspaceId: ws, approvals: "always" })),
+      Story.rejected(new MissingPermission({ permission: "organization:update" })),
+    ),
+  );
+});
+
+describe("who waits", () => {
+  it.effect("where contributors wait, a member who may only write posts asks, and the post waits", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      where("contributorsAndApplications"),
+      Story.given(post, created()),
+      as(contributor),
+      granted(),
+      known(),
+      Story.when(schedule),
+      Story.then(post, requested()),
+      Story.then(fingerprints, kept(ten)),
+    ),
+  );
+
+  it.effect("where contributors wait, a member who may schedule schedules", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      where("contributorsAndApplications"),
+      Story.given(post, created()),
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(schedule),
+      Story.then(post, scheduled(ten)),
+      Story.then(fingerprints, kept(ten)),
+    ),
+  );
+
+  it.effect("where applications wait, an API key waits whatever its member may do", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      where("contributorsAndApplications"),
+      Story.given(post, created()),
+      as(scheduler, "user-of-ws-1", { _tag: "ApiKey", keyId: "key-synthetic-1" }),
+      granted(),
+      known(),
+      Story.when(schedule),
+      Story.then(post, new ApprovalRequested({ ...requested("application"), via: { _tag: "ApiKey", keyId: "key-synthetic-1" } })),
+      Story.then(fingerprints, kept(ten)),
+    ),
+  );
+
+  it.effect("staff acting as a member never ask for an approval", () =>
+    story(
+      where("always"),
+      Story.given(post, created()),
+      as(scheduler, "user-of-ws-1", { _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("staff-1") }),
+      granted(),
+      known(),
+      Story.when(schedule),
+      Story.rejected(new MissingPermission({ permission: "post:schedule" })),
+    ),
+  );
+});
+
+describe("a post that waits", () => {
+  it.effect("keeps its time, its month and no deadline: its time passes and nothing is sent", () =>
+    story(
+      ...waiting,
+      standing("PendingApproval", 1),
+      Story.view(Details, post, (state) => {
+        const status = state._tag === "Created" ? state.status : undefined;
+        assert.strictEqual(status?._tag, "PendingApproval");
+        assert.strictEqual(status?._tag === "PendingApproval" && status.requestId, request1);
+        assert.strictEqual(status?._tag === "PendingApproval" && status.subjectHash, subject);
+      }),
+      Story.clock("2026-11-30T10:00:30Z"),
+      Story.then(post),
+    ),
+  );
+
+  it.effect("approving it as shown releases it in the same step: it gets its deadline and goes out", () =>
+    story(
+      ...waiting,
+      asReviewer,
+      Story.when(approve),
+      Story.then(
+        post,
+        new PostApproved({
+          requestId: request1,
+          subjectHash: subject,
+          by: reviewerId,
+          late: false,
+          revision: 2,
+          freed: { slot: null, month: null },
+        }),
+      ),
+      standing("Scheduled", 2),
+      Story.clock(ten),
+      Story.then(post, started(2), firstCall),
+      ...answeredUnknown(ten),
+    ),
+  );
+
+  it.effect("a decision for another request or another subject than the post's is refused", () =>
+    story(
+      ...waiting,
+      asReviewer,
+      Story.when(new ApprovePost({ postId, requestId: RequestId.make("post-1/approval/0"), subjectHash: subject })),
+      Story.rejected(new ApprovalChanged()),
+      Story.when(new ApprovePost({ postId, requestId: request1, subjectHash: "f".repeat(64) })),
+      Story.rejected(new ApprovalChanged()),
+      Story.when(new RejectPost({ postId, requestId: request1, subjectHash: "f".repeat(64) })),
+      Story.rejected(new ApprovalChanged()),
+      Story.then(post),
+    ),
+  );
+
+  it.effect("a member without post:approve, or staff acting as one, does not decide", () =>
+    story(
+      ...waiting,
+      as(scheduler),
+      Story.when(approve),
+      Story.rejected(new MissingPermission({ permission: "post:approve" })),
+      as(reviewer, "reviewer-1", { _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("staff-1") }),
+      Story.when(approve),
+      Story.rejected(new MissingPermission({ permission: "post:approve" })),
+    ),
+  );
+
+  it.effect("an application never approves what an application asked for", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      where("always"),
+      Story.given(post, created(), requested("application")),
+      as(reviewer, "reviewer-1", { _tag: "OAuth", clientId: "client-synthetic" }),
+      granted(),
+      Story.when(approve),
+      Story.rejected(new MissingPermission({ permission: "post:approve" })),
+    ),
+  );
+
+  it.effect("approved after its time, it goes back to draft, still approved, and gives its month back", () =>
+    story(
+      ...waiting,
+      Story.clock("2026-11-30T10:05:00Z"),
+      asReviewer,
+      Story.when(approve),
+      Story.then(
+        post,
+        new PostApproved({
+          requestId: request1,
+          subjectHash: subject,
+          by: reviewerId,
+          late: true,
+          revision: 2,
+          freed: { slot: null, month: november },
+        }),
+      ),
+      standing("Draft", 2),
+      Story.call(Allowance.release, { claimId: "post-1@2026-11", month: november }),
+      Story.succeed(Allowance.release, undefined),
+      Story.then(fingerprints, new FingerprintDropped({ postId })),
+      // Given a new time, the approval it holds covers it: it waits for nothing.
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(
+        new SchedulePost({
+          postId,
+          workspaceId: ws,
+          when: { _tag: "Instant", at: at("2026-11-30T12:00:00Z"), timeZone: paris },
+          queueId: null,
+        }),
+      ),
+      Story.then(post, scheduled("2026-11-30T12:00:00Z", 3)),
+      Story.then(fingerprints, kept("2026-11-30T12:00:00Z")),
+    ),
+  );
+
+  it.effect("in a workspace now over its plan, an approval is refused whole, and the post keeps waiting", () =>
+    story(
+      ...waiting,
+      asReviewer,
+      refused("overPlan"),
+      Story.when(approve),
+      Story.rejected(new PlanLimitReached({ month: november, reason: "overPlan" })),
+      Story.then(post),
+    ),
+  );
+
+  it.effect("approved late in a workspace over its plan, it still goes back to draft: nothing goes out", () =>
+    story(
+      ...waiting,
+      Story.clock("2026-11-30T10:05:00Z"),
+      asReviewer,
+      refused("overPlan"),
+      Story.when(approve),
+      Story.then(
+        post,
+        new PostApproved({
+          requestId: request1,
+          subjectHash: subject,
+          by: reviewerId,
+          late: true,
+          revision: 2,
+          freed: { slot: null, month: november },
+        }),
+      ),
+      Story.call(Allowance.release, { claimId: "post-1@2026-11" }),
+      Story.succeed(Allowance.release, undefined),
+      Story.then(fingerprints, new FingerprintDropped({ postId })),
+    ),
+  );
+
+  it.effect("rejected, it goes back to draft for changes and gives back what it held", () =>
+    story(
+      ...waiting,
+      asReviewer,
+      Story.when(new RejectPost({ postId, requestId: request1, subjectHash: subject })),
+      Story.then(post, new PostRejected({ requestId: request1, by: reviewerId, revision: 2, freed: { slot: null, month: november } })),
+      standing("Draft", 2),
+      Story.call(Allowance.release, { claimId: "post-1@2026-11" }),
+      Story.succeed(Allowance.release, undefined),
+      Story.then(fingerprints, new FingerprintDropped({ postId })),
+      Story.clock(ten),
+      Story.then(post),
+    ),
+  );
+
+  it.effect("rejected with what to change, the comment is kept in the post's approval history", () =>
+    story(
+      ...waiting,
+      asReviewer,
+      Story.when(new RejectPost({ postId, requestId: request1, subjectHash: subject, comment: "  Shorter, please " })),
+      Story.then(
+        post,
+        new PostRejected({ requestId: request1, by: reviewerId, revision: 2, freed: { slot: null, month: november }, comment: "Shorter, please" }),
+      ),
+      Story.call(Allowance.release, { claimId: "post-1@2026-11" }),
+      Story.succeed(Allowance.release, undefined),
+      Story.then(fingerprints, new FingerprintDropped({ postId })),
+      Story.view(
+        ApprovalHistory,
+        post,
+        (state) =>
+          state.pending === null &&
+          state.steps.map((step) => step._tag).join(",") === "Requested,Rejected" &&
+          state.steps[1]?._tag === "Rejected" &&
+          state.steps[1].comment === "Shorter, please",
+      ),
+    ),
+  );
+});
+
+describe("a review, told to the workspace's endpoints and members", () => {
+  it.effect("asked, then approved: each told once, with who asked and who decided, never what the post says", () => {
+    const announced: Array<Fact> = [];
+    const recording = Layer.succeed(
+      Announcements,
+      Announcements.of({ announce: (fact) => Effect.sync(() => void announced.push(fact)) }),
+    );
+    const recorded = Story.make(Publishing, {
+      layer: PublishingHandlers.pipe(Layer.provide(recording), Layer.provide(MemoryPostIndex), Layer.provide(told)),
+      stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder, Lookups, Reach],
+    });
+    return recorded(
+      ...waiting,
+      asReviewer,
+      Story.when(approve),
+      Story.then(
+        post,
+        new PostApproved({
+          requestId: request1,
+          subjectHash: subject,
+          by: reviewerId,
+          late: false,
+          revision: 2,
+          freed: { slot: null, month: null },
+        }),
+      ),
+    ).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          assert.deepStrictEqual(
+            announced.map((fact) => fact._tag),
+            ["ApprovalRequested", "Approved"],
+          );
+          const [asked, approved] = announced;
+          assert.strictEqual(asked?._tag === "ApprovalRequested" && asked.requestedBy, author);
+          assert.strictEqual(approved?._tag === "Approved" && approved.decidedBy, reviewerId);
+          assert.ok(announced.every((fact) => fact.workspaceId === ws && !JSON.stringify(fact).includes("Hello")));
+        }),
+      ),
+    );
+  });
+});

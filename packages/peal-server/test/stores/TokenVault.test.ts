@@ -1,0 +1,145 @@
+import { assert, describe, it, layer } from "@effect/vitest";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { TokenRefused } from "../../src/Platforms/Refusal/TokenRefused.ts";
+import { renewAndSave } from "../../src/Platforms/Renewal.ts";
+import { DrizzleTokenRows } from "../../src/SocialAccounts/DrizzleStores.ts";
+import { TokenCipher, tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
+import { MemoryTokenRows, TokenRows } from "../../src/SocialAccounts/TokenRows.ts";
+import { TokenVault, TokenVaultLive } from "../../src/SocialAccounts/TokenVault.ts";
+import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
+
+// Made-up keys of 32 bytes: never a real keyring.
+const synthetic = (fill: number) => Buffer.alloc(32, fill).toString("base64");
+const keyring = `k2:${synthetic(2)},k1:${synthetic(1)}`;
+
+const implementations: ReadonlyArray<readonly [string, Layer.Layer<TokenRows>, boolean]> = [
+  ["memory", MemoryTokenRows, true],
+  ["drizzle", DrizzleTokenRows(url).pipe(Layer.provide(Migrated)), databaseUrl !== ""],
+];
+
+const theCipher = Effect.gen(function* () {
+  return yield* TokenCipher;
+});
+
+const secret = (n: number) => ({ accessToken: `synthetic-access-${n}`, refreshToken: `synthetic-refresh-${n}` });
+
+describe("TokenCipher", () => {
+  it.effect("seals with the first key, opens with any, bound to its context", () =>
+    Effect.gen(function* () {
+      const older = yield* Effect.provide(theCipher, tokenCipherOf(`k1:${synthetic(1)}`));
+      const current = yield* Effect.provide(theCipher, tokenCipherOf(keyring));
+      const sealed = yield* older.seal("synthetic-plain", "acc-1");
+      assert.match(sealed, /^k1\.[\w-]+\.[\w-]+$/u);
+      assert.notInclude(sealed, "synthetic-plain");
+      // A rotated keyring still opens what the old key sealed, and seals with the new one.
+      assert.strictEqual(yield* current.open(sealed, "acc-1"), "synthetic-plain");
+      assert.match(yield* current.seal("synthetic-plain", "acc-1"), /^k2\./u);
+      // Bound to the account: another context does not open it.
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(current.open(sealed, "acc-2"))));
+    }),
+  );
+
+  it.effect("a malformed keyring stops the server", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(Effect.provide(theCipher, tokenCipherOf("k1:short")));
+      assert.isTrue(Exit.hasDies(exit));
+    }),
+  );
+});
+
+for (const [name, rows, available] of implementations) {
+  describe.skipIf(!available)(`TokenVault: ${name}${available ? "" : ` (${databaseMissing})`}`, () => {
+    layer(TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(rows, tokenCipherOf(keyring)))).pipe(Layer.provideMerge(rows)))((it) => {
+      it.effect("numbers each set it keeps, opens the newest, and keeps only ciphertext", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const stored = yield* TokenRows;
+          const account = SocialAccountId.make(`acc-${unique()}`);
+          assert.isTrue(Option.isNone(yield* vault.current(account)));
+          assert.strictEqual(yield* vault.save(account, "mastodon", secret(1), "signIn"), 1);
+          assert.strictEqual(yield* vault.save(account, "mastodon", secret(2), "renewal"), 2);
+          const current = yield* vault.current(account);
+          assert.deepInclude(Option.getOrUndefined(current), { generation: 2, platform: "mastodon", source: "renewal", secret: secret(2) });
+          for (const row of yield* stored.all(account)) assert.notInclude(row.sealed, "synthetic-access");
+        }),
+      );
+
+      it.effect("a generation taken already is not kept twice", () =>
+        Effect.gen(function* () {
+          const stored = yield* TokenRows;
+          const account = SocialAccountId.make(`acc-${unique()}`);
+          const row = { accountId: account, generation: 1, platform: "x" as const, sealed: "k2.a.b", keyId: "k2", source: "signIn" as const, savedAt: new Date() };
+          assert.isTrue(yield* stored.insert(row));
+          assert.isFalse(yield* stored.insert({ ...row, sealed: "k2.c.d" }));
+        }),
+      );
+
+      it.effect("hands every set to the account it became, sealed for it, and forgets the old one", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const [from, to] = [SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`)];
+          yield* vault.save(from, "bluesky", secret(1), "signIn");
+          yield* vault.save(from, "bluesky", secret(2), "renewal");
+          yield* vault.rebind(from, to);
+          yield* vault.rebind(from, to);
+          assert.isTrue(Option.isNone(yield* vault.current(from)));
+          assert.deepInclude(Option.getOrUndefined(yield* vault.current(to)), { generation: 2, secret: secret(2) });
+          yield* vault.discard(to);
+          assert.isTrue(Option.isNone(yield* vault.current(to)));
+        }),
+      );
+
+      it.effect("tells whether another account on the platform holds a set of the same grant, by its newest set", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const grant = `synthetic-google-user-${unique()}`;
+          const [one, two, other] = [SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`)];
+          yield* vault.save(one, "googleBusiness", { ...secret(1), grant }, "signIn");
+          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+          // Another location of the same sign-in: one revocation would end both.
+          yield* vault.save(two, "googleBusiness", { ...secret(2), grant }, "signIn");
+          assert.isTrue(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+          // The same grant on another platform is another client's: no matter.
+          yield* vault.save(other, "youtube", { ...secret(3), grant }, "signIn");
+          yield* vault.discard(two);
+          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+          // A newer set of another identity is the one that counts.
+          yield* vault.save(two, "googleBusiness", { ...secret(4), grant }, "signIn");
+          yield* vault.save(two, "googleBusiness", { ...secret(5), grant: "someone-else" }, "signIn");
+          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+        }),
+      );
+
+      it.effect("two renewals of one set, as when a gate's turn ends during the first, ask the platform once", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const account = SocialAccountId.make(`acc-${unique()}`);
+          yield* vault.save(account, "x", secret(1), "signIn");
+          const set = Option.getOrThrow(yield* vault.current(account));
+          // A rotating refresh token: it works once, and the platform takes its time.
+          const used: Array<string | null> = [];
+          const adapter = {
+            renew: ({ secret: sent }: { readonly secret: { readonly refreshToken: string | null } }) =>
+              Effect.gen(function* () {
+                const spent = used.includes(sent.refreshToken);
+                used.push(sent.refreshToken);
+                yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 100)));
+                if (spent) return yield* new TokenRefused();
+                return { secret: secret(2), lifetime: { _tag: "Lasting" as const }, scopes: [] };
+              }),
+          };
+          const [first, second] = yield* Effect.all([renewAndSave(adapter, account, set), renewAndSave(adapter, account, set)], {
+            concurrency: 2,
+          });
+          assert.deepStrictEqual(used, [secret(1).refreshToken]);
+          assert.strictEqual(first.generation, 2);
+          assert.strictEqual(second.generation, 2);
+        }),
+      );
+    });
+  });
+}

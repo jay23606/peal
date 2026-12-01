@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { SettingsCard, SettingsCardBody } from "peal-ui/components/settings";
 
+import { accountFacts } from "#auth/account-facts.ts";
 import { captchaSiteKey } from "#auth/captcha.ts";
 import { needsPassword } from "#auth/password-state.ts";
 import { currentUser } from "#auth/session.ts";
@@ -38,7 +39,7 @@ const AccountSecurityPage = async ({
   const { user } = me.value;
   const t = await getTranslations("AccountSettings");
   const twoStep = await getTranslations("TwoStep");
-  const passwordless = needsPassword(user);
+  const passwordless = needsPassword(await accountFacts());
 
   const siteKey = passwordless
     ? Option.getOrNull(await captchaSiteKey())
@@ -76,7 +77,10 @@ const AccountSecurityPage = async ({
                 {t("password.neededFirst")}
               </p>
             ) : (
-              <TwoStepSection emailVerified={user.emailVerified} />
+              <TwoStepSection
+                emailVerified={user.emailVerified}
+                enabled={user.twoStepEnabled}
+              />
             )}
           </SettingsCardBody>
         </SettingsCard>

@@ -8,8 +8,7 @@
 // in another package, so each job also names the folders its tests read. A
 // change outside every project (the workflows, a root configuration, these
 // scripts) runs every job, as the merge queue, the nightly and the manual
-// runs do, but for prose: the only Markdown outside a project that a test
-// reads is DESIGN.md.
+// runs do, but for prose, which no long job's tests read.
 import { appendFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,7 +16,7 @@ import path from "node:path";
 import { $ } from "bun";
 import { Schema } from "effect";
 
-export const jobs = ["server", "ansible", "sdks", "e2e", "blog"] as const;
+export const jobs = ["ansible", "e2e", "blog"] as const;
 
 export type Job = (typeof jobs)[number];
 
@@ -35,54 +34,35 @@ const named =
   (name: string): boolean =>
     names.includes(name);
 
-// The development stack's compose file, which starts the S3 store the
-// server's tests and the end-to-end run store media in.
+// The development stack's compose file, which the blog's smoke test starts.
 const compose = "packages/peal-docker/compose.yaml";
 
 export const rules: Readonly<Record<Job, Rule>> = {
   ansible: {
-    // The release, backup, tunnel and uptime tests read the compose files,
-    // the server's catalogue, the emails' pictures, the web app's routes, the
-    // Pulumi stack, the design system's colours and who the legal pages
-    // name, and run the site's changelog generator.
+    // The release, backup and tunnel tests read the compose files, the
+    // server's catalogue, the emails' pictures, the web app's routes and
+    // icons, the Geist fonts peal-ui installs, the Pulumi stack and who the
+    // legal pages name, and run the site's changelog generator.
     paths: [
-      "DESIGN.md",
       "packages/peal-docker/",
       "packages/peal-emails/src/assets/",
       "packages/peal-server/",
+      "packages/peal-ui/package.json",
       "packages/peal-web/",
-      "packages/peal-infra/pulumi/",
+      "packages/peal-stacks/pulumi/",
       "packages/peal-site/scripts/changelog.ts",
       "packages/peal-site/src/changelog/",
       "packages/peal-site/src/content/legal/",
     ],
-    project: named("peal-infra-ansible"),
+    project: named("peal-stacks-ansible"),
   },
   // The blog's smoke test builds it and runs it against Postgres and the
   // S3 store the compose file starts.
   blog: { paths: [compose], project: named("peal-blog") },
-  e2e: { paths: [compose], project: named("peal-e2e") },
-  // The SDKs are generated from the contract, through a task dependency
-  // that the project graph does not hold.
-  sdks: {
-    paths: [],
-    project: (name) =>
-      name === "peal-contract" ||
-      name === "peal-sdk" ||
-      name.startsWith("peal-sdk-"),
-  },
-  // The error catalogue's test reads the docs, the metric names' test the
-  // Ansible roles' alerts and dashboards, and the plugin's test the tools
-  // its review cases name.
-  server: {
-    paths: [
-      compose,
-      "packages/peal-docs/",
-      "packages/peal-infra/ansible/",
-      "packages/peal-skills/plugin.json",
-    ],
-    project: named("peal-server"),
-  },
+  // The end-to-end run starts the server's local entry (every model in
+  // memory) and serves the web app's and the site's builds itself, which
+  // peal-e2e names as implicit dependencies: Nx finds it affected by each.
+  e2e: { paths: [], project: named("peal-e2e") },
 };
 
 export interface Change {
@@ -110,8 +90,6 @@ export const everything: Plan = {
   ansible: true,
   blog: true,
   e2e: true,
-  sdks: true,
-  server: true,
 };
 
 export const plan = (change: Change): Plan => {
@@ -131,10 +109,21 @@ export const plan = (change: Change): Plan => {
     ansible: needs("ansible"),
     blog: needs("blog"),
     e2e: needs("e2e"),
-    sdks: needs("sdks"),
-    server: needs("server"),
   };
 };
+
+/** The public API's document, and the SDK's record of the document it was generated from. */
+export const contractDocument = "packages/peal-contract/out/openapi.json";
+export const sdkRecord = "packages/peal-sdk/src/generated/openapi.sha256";
+
+/**
+ * Whether the change moves the public API's document without generating
+ * the SDK again (`bun nx run peal-sdk:generate`), which writes the
+ * document's digest beside the SDK: the plan then fails, before any job.
+ * peal-sdk's own test checks the digest itself.
+ */
+export const sdkStale = (change: Pick<Change, "files">): boolean =>
+  change.files.includes(contractDocument) && !change.files.includes(sdkRecord);
 
 const decodeNames = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Array(Schema.String))
@@ -202,6 +191,13 @@ const main = async (): Promise<void> => {
   const change = full
     ? undefined
     : await readChange(base, environment.CI_PLAN_HEAD ?? "HEAD");
+
+  if (change !== undefined && sdkStale(change)) {
+    process.stderr.write(
+      `${contractDocument} changed and the SDK was not generated again: run \`bun nx run peal-sdk:generate\` and commit packages/peal-sdk/src/generated.\n`
+    );
+    process.exit(1);
+  }
 
   const result = change === undefined ? everything : plan(change);
   const output = jobs.map((job) => `${job}=${result[job]}\n`).join("");

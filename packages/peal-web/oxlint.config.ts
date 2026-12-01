@@ -17,7 +17,7 @@ const signOutMessage =
 export default defineConfig({
   env: root.env ?? {},
   extends: [root, react, next, shadcn, vitest],
-  ignorePatterns: root.ignorePatterns ?? [],
+  ignorePatterns: [...(root.ignorePatterns ?? [])],
   jsPlugins: shadcn.jsPlugins ?? [],
   overrides: [
     {

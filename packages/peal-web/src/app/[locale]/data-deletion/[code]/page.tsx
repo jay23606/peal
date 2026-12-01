@@ -9,9 +9,10 @@ import { AuthCard } from "#components/auth/auth-card.tsx";
 import { DataDeletionStatusView } from "#components/channels/data-deletion-status.tsx";
 import { routing } from "#i18n/routing.ts";
 
-// Where Meta sends people who asked, through Facebook or Threads, for the
-// data Peal holds about them to be deleted: the status of their request, by
-// the confirmation code Meta showed them. Nobody signs in for it.
+// Where Meta sends people who asked, through Facebook, Instagram or
+// Threads, for the data Peal holds about them to be deleted: the status of
+// their request, by the confirmation code Meta showed them, read from the
+// server (`GET /api/data-deletion/requests/:code`). Nobody signs in for it.
 const DataDeletionPage = async ({
   params,
 }: PageProps<"/[locale]/data-deletion/[code]">) => {

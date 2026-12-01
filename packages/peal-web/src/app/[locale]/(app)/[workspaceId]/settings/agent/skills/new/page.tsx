@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 
 import { SkillScreen } from "#components/agent/skills-settings.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // A new skill for the agent, for members who may use it (assistant:use).
 const NewSkillPage = async ({
@@ -16,7 +16,7 @@ const NewSkillPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { me, membership } = await viewerOf(locale, workspaceId);
 
   if (!membership.permissions.includes("assistant:use")) {
     notFound();
@@ -26,6 +26,7 @@ const NewSkillPage = async ({
     <SkillScreen
       mayShare={membership.permissions.includes("assistant:configure")}
       skillId={null}
+      userId={me.user.id}
       workspaceId={membership.id}
     />
   );

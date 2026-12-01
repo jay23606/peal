@@ -1,138 +1,136 @@
 "use client";
 
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit } from "effect";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { Exit, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { ApprovalPolicySchema, forWorkspace } from "peal-contract";
-import type { ApprovalPolicy } from "peal-contract";
+import { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.command";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "peal-ui/components/select";
+import {
+  SettingsCard,
+  SettingsRow,
+  SettingsRowControl,
+  SettingsRowDescription,
+  SettingsRowLabel,
+  SettingsRowText,
+} from "peal-ui/components/settings";
 import { toast } from "peal-ui/components/toast";
-import { useId, useState, useTransition } from "react";
+import { useId, useTransition } from "react";
 
 import { useHydrated } from "#components/media/use-hydrated.ts";
+import { SettingsGroup } from "#components/settings/settings-group.tsx";
 import {
-  reviewKeys,
-  reviewSettings,
-  updateReviewSettings,
-} from "#review/api.ts";
+  SettingsLoadFailed,
+  SettingsLoading,
+} from "#components/settings/settings-status.tsx";
+import { approvalsAtom, chooseApprovals } from "#publishing/atoms.ts";
 
-interface PolicyFieldsProps {
-  readonly disabled: boolean;
-  readonly onChange: (policy: ApprovalPolicy) => void;
-  readonly value: ApprovalPolicy;
-}
+const isPolicy = Schema.is(Approvals);
 
-/** The three policies, each with what it means for the team. */
-export const PolicyFields = ({
-  disabled,
-  onChange,
-  value,
-}: PolicyFieldsProps) => {
-  const t = useTranslations("Review.policy");
-  const name = useId();
-
-  return (
-    <fieldset className="flex flex-col gap-3" disabled={disabled}>
-      <legend className="sr-only">{t("legend")}</legend>
-      {ApprovalPolicySchema.literals.map((policy) => {
-        const id = `${name}-${policy}`;
-
-        return (
-          <div key={policy} className="flex items-start gap-3">
-            <input
-              id={id}
-              type="radio"
-              name={name}
-              className="accent-primary mt-1"
-              checked={value === policy}
-              aria-describedby={`${id}-hint`}
-              onChange={() => {
-                onChange(policy);
-              }}
-            />
-            <div className="flex flex-col gap-1">
-              <label htmlFor={id} className="text-sm font-medium">
-                {t("option", { policy })}
-              </label>
-              <p id={`${id}-hint`} className="text-muted-foreground text-xs">
-                {t("hint", { policy })}
-              </p>
-            </div>
-          </div>
-        );
-      })}
-    </fieldset>
-  );
-};
-
-// The choice, once the workspace's policy is known: saved as soon as
-// another policy is chosen, and put back when it could not be.
-const LoadedForm = ({
-  current,
+// The policy once read: a select saved as it changes, with what the policy
+// chosen means for the team under its label.
+const LoadedPolicy = ({
+  mayChange,
   workspaceId,
 }: {
-  readonly current: ApprovalPolicy;
+  readonly mayChange: boolean;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Review.policy");
-  const update = useAtomSet(updateReviewSettings, { mode: "promiseExit" });
-  const [policy, setPolicy] = useState(current);
+  const atom = approvalsAtom(workspaceId);
+  const current = useAtomValue(atom);
+  const reload = useAtomRefresh(atom);
+  const update = useAtomSet(chooseApprovals, { mode: "promiseExit" });
   const [isPending, startTransition] = useTransition();
+  const id = useId();
 
-  const handleChange = (chosen: ApprovalPolicy) => {
-    if (chosen === policy) {
+  if (AsyncResult.isFailure(current)) {
+    return <SettingsLoadFailed onRetry={reload} />;
+  }
+
+  if (!AsyncResult.isSuccess(current)) {
+    return <SettingsLoading />;
+  }
+
+  const policy = current.value;
+
+  const change = (value: string | null) => {
+    if (value === null || !isPolicy(value) || value === policy) {
       return;
     }
 
-    const before = policy;
-
-    setPolicy(chosen);
-
     startTransition(async () => {
-      const exit = await update({
-        headers: forWorkspace(workspaceId),
-        payload: { approvalPolicy: chosen },
-        reactivityKeys: reviewKeys,
-      });
+      const exit = await update({ approvals: value, workspaceId });
 
       if (Exit.isSuccess(exit)) {
         toast.success(t("saved"));
       } else {
-        setPolicy(before);
         toast.error(t("saveFailed"));
       }
     });
   };
 
   return (
-    <PolicyFields disabled={isPending} value={policy} onChange={handleChange} />
+    <SettingsCard>
+      <SettingsRow>
+        <SettingsRowText>
+          <SettingsRowLabel id={id}>{t("legend")}</SettingsRowLabel>
+          <SettingsRowDescription id={`${id}-hint`}>
+            {mayChange ? t("hint", { policy }) : t("readOnly")}
+          </SettingsRowDescription>
+        </SettingsRowText>
+        <SettingsRowControl>
+          <Select
+            value={policy}
+            disabled={!mayChange || isPending}
+            onValueChange={change}
+          >
+            <SelectTrigger aria-labelledby={id} aria-describedby={`${id}-hint`}>
+              <SelectValue>{t("option", { policy })}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {Approvals.literals.map((each) => (
+                <SelectItem key={each} value={each}>
+                  {t("option", { policy: each })}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRowControl>
+      </SettingsRow>
+    </SettingsCard>
   );
 };
 
-const LoadedPolicy = ({ workspaceId }: { readonly workspaceId: string }) => {
-  const t = useTranslations("Review.policy");
-  const settings = useAtomValue(reviewSettings(workspaceId));
-
-  if (AsyncResult.isFailure(settings)) {
-    return <p className="text-muted-foreground text-sm">{t("loadFailed")}</p>;
-  }
-
-  return AsyncResult.isSuccess(settings) ? (
-    <LoadedForm
-      key={settings.value.approvalPolicy}
-      current={settings.value.approvalPolicy}
-      workspaceId={workspaceId}
-    />
-  ) : null;
-};
-
 /**
- * Chooses which of the workspace's posts wait for an approval, for those
- * who may change the workspace (organization:update). The policy is read
- * with the visitor's cookies, once the page has hydrated.
+ * Which of the workspace's posts wait for an approval (the publishing
+ * model's `Approvals`, chosen with `ChooseApprovals`), which owners and
+ * admins change (`mayChange`, organization:update). Read with the
+ * visitor's session, once the page has hydrated; the composer reads the
+ * same policy, again once it changes.
  */
 export const ApprovalPolicyForm = ({
+  mayChange,
   workspaceId,
 }: {
+  readonly mayChange: boolean;
   readonly workspaceId: string;
-}) => (useHydrated() ? <LoadedPolicy workspaceId={workspaceId} /> : null);
+}) => {
+  const t = useTranslations("Review.policy");
+
+  return (
+    <SettingsGroup title={t("title")} description={t("description")}>
+      {useHydrated() ? (
+        <LoadedPolicy mayChange={mayChange} workspaceId={workspaceId} />
+      ) : (
+        <SettingsLoading />
+      )}
+    </SettingsGroup>
+  );
+};

@@ -1,4 +1,3 @@
-import { Option } from "effect";
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -11,42 +10,36 @@ import {
   SettingsRowText,
 } from "peal-ui/components/settings";
 
-import { accountClosure } from "#auth/closure.ts";
+import { accountFacts } from "#auth/account-facts.ts";
 import { needsPassword } from "#auth/password-state.ts";
-import { currentUser } from "#auth/session.ts";
 import { DeleteAccount } from "#components/account/delete-account.tsx";
 import { ExportDataRow } from "#components/account/export-data.tsx";
-import { LegalHoldNotice } from "#components/account/legal-hold-notice.tsx";
 import { ProfileNameRow } from "#components/account/profile-form.tsx";
 import { SettingsGroup } from "#components/settings/settings-group.tsx";
-import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
-// The signed-in person's profile, in every workspace's settings (the
-// settings' layout checks the membership): their address and name, then
-// their rights over their data, what cannot be undone last.
+// The signed-in person's profile, in every workspace's settings: their
+// address and name, then their rights over their data, what cannot be
+// undone last. Closing the account is the access model's `CloseAccount`.
+// The copy of one's data and what the law keeps of a closed account have
+// no read on this server yet: the export row says so, and the closing
+// says nothing of a legal hold.
 const ProfilePage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/settings/account">) => {
-  const { locale } = await params;
+  const { locale, workspaceId } = await params;
 
   if (!hasLocale(routing.locales, locale)) {
     notFound();
   }
 
-  const me = await currentUser();
-
-  if (Option.isNone(me)) {
-    return redirect({ href: "/login", locale });
-  }
-
-  const { user } = me.value;
+  const { me } = await viewerOf(locale, workspaceId);
+  const { user } = me;
   const t = await getTranslations("AccountSettings");
   const settings = await getTranslations("Settings");
-  // What this server keeps of a closed account for the law, if anything.
-  const { legalHold } = await accountClosure();
-  const passwordless = needsPassword(user);
+  const passwordless = needsPassword(await accountFacts());
 
   return (
     <>
@@ -68,13 +61,7 @@ const ProfilePage = async ({
       </SettingsGroup>
       <SettingsGroup title={t("export.title")}>
         <SettingsCard>
-          <ExportDataRow
-            description={
-              legalHold === null
-                ? t("export.description")
-                : `${t("export.description")} ${t("legalHold.exported")}`
-            }
-          />
+          <ExportDataRow inPerson={me.impersonatedBy === null} />
         </SettingsCard>
       </SettingsGroup>
       <SettingsGroup title={settings("dangerZone")}>
@@ -88,10 +75,11 @@ const ProfilePage = async ({
                   : t("delete.description")}
               </SettingsRowDescription>
             </SettingsRowText>
-            {passwordless ? null : (
+            {passwordless || me.impersonatedBy !== null ? null : (
               <SettingsRowControl>
                 <DeleteAccount
-                  legalHold={<LegalHoldNotice legalHold={legalHold} />}
+                  email={user.email}
+                  legalHold={null}
                   userId={user.id}
                 />
               </SettingsRowControl>

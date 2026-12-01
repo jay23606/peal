@@ -80,7 +80,7 @@ export default defineConfig({
   agents: {
     llmsTxt: {
       details:
-        "Peal is a fair-source social media scheduling platform: teams write a post once, schedule it across platforms and see how it performs. It can be self-hosted with Postgres and an S3-compatible store. The API reference lists every HTTP endpoint.",
+        "Peal is an open-source social media scheduling platform: teams write a post once, schedule it across platforms and see how it performs. It can be self-hosted with Postgres and an S3-compatible store. The API reference lists every HTTP endpoint.",
       enabled: true,
     },
   },
@@ -164,14 +164,14 @@ export default defineConfig({
   // alone, here as a second guard after the measurement's own allowlist.
   search: { analytics: { queries: false } },
   reference: [
-    // Written by `nx run peal-contract:openapi`, which every docs target
+    // Written by `nx run peal-contract:generate`, which every docs target
     // depends on, so the reference always matches the contract. The overlay
     // adds the placeholder origin. Try it stays off: the origin is not a real
     // server, and the API answers no cross-origin requests from the docs.
     openapi({
       overlays: ["./overlays/public.yaml"],
       playground: false,
-      spec: "../peal-contract/openapi.json",
+      spec: "../peal-contract/out/openapi.json",
     }),
   ],
   // Light only, in the mark's blue and Geist, as DESIGN.md has it: no

@@ -3,7 +3,7 @@
   "private": true,
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",
@@ -29,7 +29,7 @@
     "@ui-sdk/react": "0.1.0-beta.16",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
-    "effect": "4.1.5",
+    "effect": "4.1.7",
     "frimousse": "0.4.0",
     "geist": "1.9.2",
     "js-cookie": "3.0.8",

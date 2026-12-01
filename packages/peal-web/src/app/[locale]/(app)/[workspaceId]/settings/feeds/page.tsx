@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 
 import { FeedsSettings } from "#components/feeds/feeds-settings.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 const decodeFeed = Schema.decodeUnknownOption(Schema.String);
 
@@ -24,7 +24,8 @@ const FeedsPage = async ({
     notFound();
   }
 
-  const workspace = await membershipOf(locale, workspaceId);
+  const { membership: workspace } = await viewerOf(locale, workspaceId);
+
   const may = new Set(workspace.permissions);
 
   if (!may.has("post:read")) {

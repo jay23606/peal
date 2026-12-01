@@ -1,6 +1,7 @@
-import type { Permission } from "peal-contract";
-
 import { workspacePath } from "#shell/workspace-path.ts";
+
+/** A permission a member's role holds (`<thing>:<action>`), as each model names it. */
+type Permission = string;
 
 /**
  * The two modes of a workspace's frame (DESIGN.md): PealCreative runs its
@@ -24,6 +25,7 @@ export type Page =
   | "analytics"
   | "apiKeys"
   | "assistant"
+  | "auditLog"
   | "billing"
   | "blogs"
   | "calendar"
@@ -47,6 +49,7 @@ export type Page =
   | "queues"
   | "recycling"
   | "security"
+  | "shortLinks"
   | "signatures"
   | "tags"
   | "webhooks";
@@ -180,6 +183,14 @@ const pages: Readonly<Record<Page, PageRule>> = {
     path: "/settings/assistant",
     section: "settings",
   },
+  // The workspace's audit log: the audit logs model reads it to the
+  // members it grants it to, and tells the others so.
+  auditLog: {
+    may: anyone,
+    mode: "studio",
+    path: "/settings/audit-log",
+    section: "settings",
+  },
   billing: {
     may: needs("billing:read"),
     mode: "studio",
@@ -188,19 +199,19 @@ const pages: Readonly<Record<Page, PageRule>> = {
   },
   // The workspace's websites, each opening its articles.
   blogs: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/blogs",
   },
   // The posts page in its calendar layout: no line in the sidebar, but a
   // page of the command menu and of its key.
   calendar: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/posts?layout=calendar",
   },
   channelSets: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/settings/channel-sets",
     section: "settings",
@@ -227,13 +238,13 @@ const pages: Readonly<Record<Page, PageRule>> = {
   },
   home: { may: anyone, mode: "studio", path: "" },
   import: {
-    may: needs("post:read", "post:schedule", "channel:read"),
+    may: needs("post:read", "post:schedule", "social-accounts:read"),
     mode: "studio",
     path: "/posts/import",
     section: "posts",
   },
   inbox: {
-    may: needs("engagement:read"),
+    may: needs("inbox:read"),
     mode: "studio",
     path: "/inbox",
     split: true,
@@ -246,7 +257,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
     section: "settings",
   },
   messages: {
-    may: needs("channel:connect"),
+    may: needs("messages:manage"),
     mode: "studio",
     path: "/settings/messages",
     section: "settings",
@@ -269,12 +280,12 @@ const pages: Readonly<Record<Page, PageRule>> = {
     path: "/settings/partner",
   },
   platforms: {
-    may: needs("channel:read"),
+    may: needs("social-accounts:read"),
     mode: "api",
     path: "/platforms",
   },
   posts: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/posts",
     section: "posts",
@@ -286,7 +297,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
     section: "settings",
   },
   queues: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/settings/queues",
     section: "settings",
@@ -298,7 +309,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
     section: "settings",
   },
   commentRules: {
-    may: needs("engagement:read"),
+    may: needs("inbox:read"),
     mode: "studio",
     path: "/settings/comment-rules",
     section: "settings",
@@ -315,6 +326,13 @@ const pages: Readonly<Record<Page, PageRule>> = {
     path: "/settings/security",
     section: "settings",
   },
+  // The posts' short links: the default for new posts, and their clicks.
+  shortLinks: {
+    may: anyone,
+    mode: "studio",
+    path: "/settings/short-links",
+    section: "settings",
+  },
   signatures: {
     may: needs("post:read"),
     mode: "studio",
@@ -328,7 +346,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
     section: "settings",
   },
   webhooks: {
-    may: needs("webhook:read"),
+    may: needs("webhooks:read"),
     mode: "api",
     path: "/settings/webhooks",
   },
@@ -381,7 +399,14 @@ const sectionLayout: Readonly<
     },
     {
       group: "publishing",
-      pages: ["tags", "signatures", "channelSets", "messages", "assistant"],
+      pages: [
+        "tags",
+        "signatures",
+        "channelSets",
+        "shortLinks",
+        "messages",
+        "assistant",
+      ],
     },
     {
       group: "automations",
@@ -389,7 +414,7 @@ const sectionLayout: Readonly<
     },
     {
       group: "administration",
-      pages: ["general", "members", "security", "billing"],
+      pages: ["general", "members", "security", "auditLog", "billing"],
     },
   ],
 };

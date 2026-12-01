@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 
 import { AnalyticsScreen } from "#components/analytics/analytics-screen.tsx";
 import { routing } from "#i18n/routing.ts";
-import { viewerOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 // How the workspace's posts did on their platforms, for members who may
 // read its analytics. `?period=7`, `30` or `90` picks the days it shows.
@@ -20,13 +20,13 @@ const AnalyticsPage = async ({
     notFound();
   }
 
-  const { membership, userId } = await viewerOf(locale, workspaceId);
+  const { me, membership } = await viewerOf(locale, workspaceId);
 
   if (!membership.permissions.includes("analytics:read")) {
     notFound();
   }
 
-  return <AnalyticsScreen userId={userId} workspaceId={membership.id} />;
+  return <AnalyticsScreen userId={me.user.id} workspaceId={membership.id} />;
 };
 
 export const generateMetadata = workspacePageTitle("analytics");

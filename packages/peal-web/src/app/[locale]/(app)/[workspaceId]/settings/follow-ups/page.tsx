@@ -10,8 +10,8 @@ import {
 
 import { FollowUpsSettings } from "#components/follow-ups/follow-ups-settings.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
 const decodeRule = Schema.decodeUnknownOption(Schema.String);
 
@@ -29,7 +29,8 @@ const FollowUpsPage = async ({
     notFound();
   }
 
-  const workspace = await membershipOf(locale, workspaceId);
+  const { membership: workspace } = await viewerOf(locale, workspaceId);
+
   const may = new Set(workspace.permissions);
 
   if (!may.has("post:read")) {

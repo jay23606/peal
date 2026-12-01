@@ -1,0 +1,346 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { assert, describe, it } from "@effect/vitest";
+import { member, staff } from "peal-domain-shared/Actor";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
+import { UserId } from "peal-domain-shared/User.id";
+import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { CurrentTerms } from "../src/CurrentTerms.context.ts";
+import { CarryCharge, ChargeCarried } from "../src/Customer/CarryCharge.command.ts";
+import { CalendarMonth } from "../src/Period/Period.id.ts";
+import { BillingOff } from "../src/Customer/BillingOff.rejection.ts";
+import { NotBillingWorkspace } from "../src/Customer/NotBillingWorkspace.rejection.ts";
+import { FirstInvoicePaid, RecordPayment } from "../src/Customer/RecordPayment.command.ts";
+import { DuplicateSubscriptionFound, RecordSubscription } from "../src/Customer/RecordSubscription.command.ts";
+import { PaymentMethodRequired, RequirePaymentMethod } from "../src/Customer/RequirePaymentMethod.command.ts";
+import { FreeTierRestored, RestoreFreeTier } from "../src/Customer/RestoreFreeTier.command.ts";
+import { Oversight } from "../src/Customer/Oversight.view.ts";
+import { SetSpendCap, SpendCapNotOffered, SpendCapSet } from "../src/Customer/SetSpendCap.command.ts";
+import { Standing } from "../src/Customer/Standing.view.ts";
+import type { SubscriptionStatus } from "../src/Customer/Subscription.ts";
+import { Limits } from "../src/Limits/Limits.query.ts";
+import { Payments } from "../src/Payments.external.ts";
+import type { PaidPlan } from "../src/Plan.ts";
+import {
+  AddWorkspace,
+  BilledElsewhere,
+  CustomerNotFound,
+  CustomerOpened,
+  WorkspaceAdded,
+  WorkspaceBilled,
+} from "../src/Workspace/AddWorkspace.command.ts";
+import { Payer } from "../src/Workspace/Payer.view.ts";
+import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
+import {
+  at,
+  customer,
+  metered,
+  payer,
+  payerWorkspace,
+  second,
+  secondWorkspace,
+  story,
+  stranger,
+  subscription,
+  unmetered,
+} from "./fixtures.ts";
+
+const enrolled = [
+  Story.given(customer, new CustomerOpened(), new WorkspaceAdded({ workspaceId: payer })),
+  Story.given(payerWorkspace, new WorkspaceBilled({ customerId: payer })),
+] as const;
+
+/** A subscription event as the webhook's adapter sends it. */
+const event = (
+  status: SubscriptionStatus,
+  when: string,
+  plan: PaidPlan | null = "payAsYouGo",
+  subscriptionId = "sub_synthetic_1",
+) =>
+  new RecordSubscription({
+    customerId: payer,
+    subscriptionId,
+    plan,
+    status,
+    occurredAt: at(when),
+    providerCustomerId: "cus_synthetic_1",
+    startedAt: at(when),
+  });
+
+const inPerson = { _tag: "Session", secondFactor: false } as const;
+const manager = member(payer, ["billing:read", "billing:manage"], "user-1", inPerson);
+
+describe("enrolment", () => {
+  it.effect("the paying workspace opens its customer; the person's other workspaces join it, once", () =>
+    story(
+      Story.when(new AddWorkspace({ workspaceId: payer, customerId: payer })),
+      Story.then(customer, new CustomerOpened(), new WorkspaceAdded({ workspaceId: payer })),
+      Story.then(payerWorkspace, new WorkspaceBilled({ customerId: payer })),
+      Story.when(new AddWorkspace({ workspaceId: second, customerId: payer })),
+      Story.then(customer, new WorkspaceAdded({ workspaceId: second })),
+      Story.then(secondWorkspace, new WorkspaceBilled({ customerId: payer })),
+      Story.when(new AddWorkspace({ workspaceId: second, customerId: payer })),
+      Story.then(customer),
+      Story.then(secondWorkspace),
+      Story.view(Payer, secondWorkspace, { customerId: payer }),
+    ),
+  );
+
+  it.effect("a workspace is billed to one customer, and joins only a customer that is open", () =>
+    story(
+      ...enrolled,
+      Story.when(new AddWorkspace({ workspaceId: payer, customerId: stranger })),
+      Story.rejected(new BilledElsewhere({ customerId: payer })),
+      Story.when(new AddWorkspace({ workspaceId: second, customerId: stranger })),
+      Story.rejected(new CustomerNotFound({ customerId: stranger })),
+      Story.view(Payer, Workspace.ref(stranger), Story.none),
+    ),
+  );
+});
+
+describe("standing from the payment provider's events", () => {
+  it.effect("each event changes the subscription; a repeated delivery applies once", () =>
+    story(
+      ...enrolled,
+      Story.when(event("active", "2026-11-01T10:00:00Z"), { commandId: "evt_synthetic_1" }),
+      Story.then(customer, subscription("active", "payAsYouGo", "sub_synthetic_1", "2026-11-01T10:00:00Z")),
+      Story.when(event("active", "2026-11-01T10:00:00Z"), { commandId: "evt_synthetic_1" }),
+      Story.then(customer),
+      Story.provide(CurrentActor, manager),
+      Story.view(Standing, customer, { plan: "payAsYouGo", standing: "payAsYouGo", paid: false }),
+      Story.when(event("past_due", "2026-12-01T10:00:00Z"), { commandId: "evt_synthetic_2" }),
+      Story.then(customer, subscription("past_due", "payAsYouGo", "sub_synthetic_1", "2026-12-01T10:00:00Z")),
+      Story.view(Standing, customer, { standing: "pastDue" }),
+    ),
+  );
+
+  it.effect("an event older than the one held, or of the same second at an earlier stage, changes nothing", () =>
+    story(
+      ...enrolled,
+      Story.given(customer, subscription("active", "payAsYouGo", "sub_synthetic_1", "2026-11-01T10:00:00Z")),
+      // `created` (incomplete) delivered after `updated` (active) of the same second.
+      Story.when(event("incomplete", "2026-11-01T10:00:00Z")),
+      Story.then(customer),
+      Story.when(event("canceled", "2026-11-01T09:59:59Z")),
+      Story.then(customer),
+      // Of the same second, a later stage wins.
+      Story.when(event("canceled", "2026-11-01T10:00:00Z")),
+      Story.then(customer, subscription("canceled", "payAsYouGo", "sub_synthetic_1", "2026-11-01T10:00:00Z")),
+    ),
+  );
+
+  it.effect("a price the server no longer lists keeps the plan held; one never held is not followed", () =>
+    story(
+      ...enrolled,
+      Story.given(customer, subscription("active", "pro", "sub_synthetic_1", "2026-11-01T10:00:00Z")),
+      Story.when(event("past_due", "2026-11-02T10:00:00Z", null)),
+      Story.then(customer, subscription("past_due", "pro", "sub_synthetic_1", "2026-11-02T10:00:00Z")),
+      Story.when(event("active", "2026-11-02T10:00:00Z", null, "sub_synthetic_9")),
+      Story.then(customer),
+    ),
+  );
+
+  it.effect("a second per-social-account subscription is found and ended at the provider; the first one started is kept", () =>
+    story(
+      ...enrolled,
+      Story.given(customer, subscription("active", "payAsYouGo", "sub_synthetic_1", "2026-11-01T10:00:00Z")),
+      Story.when(event("active", "2026-11-01T10:00:05Z", "payAsYouGo", "sub_synthetic_2")),
+      Story.then(
+        customer,
+        subscription("active", "payAsYouGo", "sub_synthetic_2", "2026-11-01T10:00:05Z"),
+        new DuplicateSubscriptionFound({ subscriptionId: "sub_synthetic_2", kept: "sub_synthetic_1" }),
+      ),
+      Story.call(Payments.endSubscription, { subscriptionId: "sub_synthetic_2", idempotencyKey: "duplicate-sub_synthetic_2" }),
+      Story.succeed(Payments.endSubscription, {}),
+      // Its end comes back from the provider: nothing more to find.
+      Story.when(event("canceled", "2026-11-01T10:01:00Z", "payAsYouGo", "sub_synthetic_2")),
+      Story.then(customer, subscription("canceled", "payAsYouGo", "sub_synthetic_2", "2026-11-01T10:01:00Z")),
+    ),
+  );
+
+  it.effect("the first invoice paid that took something lifts the threshold; one of nothing does not", () =>
+    story(
+      ...enrolled,
+      Story.when(new RecordPayment({ customerId: payer, invoiceId: "in_synthetic_0", amount: 0 })),
+      Story.then(customer),
+      Story.when(new RecordPayment({ customerId: payer, invoiceId: "in_synthetic_1", amount: 4_000 })),
+      Story.then(customer, new FirstInvoicePaid({ invoiceId: "in_synthetic_1" })),
+      Story.when(new RecordPayment({ customerId: payer, invoiceId: "in_synthetic_2", amount: 4_000 })),
+      Story.then(customer),
+      Story.state(customer, { paid: true, unpaid: 0 }),
+    ),
+  );
+});
+
+describe("carrying closed periods' charges", () => {
+  it.effect("each period is carried once, and nothing once an invoice was paid", () =>
+    story(
+      ...enrolled,
+      Story.when(new CarryCharge({ customerId: payer, month: CalendarMonth.make("2026-10"), cents: 300 })),
+      Story.then(customer, new ChargeCarried({ month: CalendarMonth.make("2026-10"), cents: 300, unpaidAfter: 300 })),
+      Story.when(new CarryCharge({ customerId: payer, month: CalendarMonth.make("2026-10"), cents: 300 })),
+      Story.then(customer),
+      Story.when(new RecordPayment({ customerId: payer, invoiceId: "in_synthetic_1", amount: 300 })),
+      Story.then(customer, new FirstInvoicePaid({ invoiceId: "in_synthetic_1" })),
+      Story.when(new CarryCharge({ customerId: payer, month: CalendarMonth.make("2026-11"), cents: 50 })),
+      Story.then(customer),
+      Story.state(customer, { unpaid: 0 }),
+    ),
+  );
+});
+
+describe("spend caps", () => {
+  it.effect("a manager of the paying workspace sets X's spend cap, and may set it again", () =>
+    story(
+      ...enrolled,
+      Story.provide(CurrentActor, manager),
+      Story.provide(CurrentTerms, metered),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 5_000 })),
+      Story.then(customer, new SpendCapSet({ group: "x", cents: 5_000 })),
+      Story.replied({ assistant: null, x: 5_000 }),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 5_000 })),
+      Story.then(customer),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 0 })),
+      Story.then(customer, new SpendCapSet({ group: "x", cents: 0 })),
+      Story.view(Standing, customer, { spendCaps: { assistant: null, x: 0 } }),
+    ),
+  );
+
+  it.effect("refused without billing:manage, outside the paying workspace, for unconfirmed prices, and where billing is off", () =>
+    story(
+      ...enrolled,
+      Story.provide(CurrentTerms, metered),
+      Story.provide(CurrentActor, member(payer, ["billing:read"])),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 1 })),
+      Story.rejected(new MissingPermission({ permission: "billing:manage" })),
+      Story.provide(CurrentActor, member(second, ["billing:manage"], "user-2", inPerson)),
+      Story.when(new SetSpendCap({ customerId: second, group: "x", cents: 1 })),
+      Story.rejected(new NotBillingWorkspace({ customerId: second })),
+      Story.provide(CurrentActor, manager),
+      Story.when(new SetSpendCap({ customerId: payer, group: "assistant", cents: 1 })),
+      Story.rejected(new SpendCapNotOffered({ group: "assistant" })),
+      Story.provide(CurrentTerms, unmetered),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 1 })),
+      Story.rejected(new BillingOff()),
+    ),
+  );
+
+  it.effect("refused to an API key, an application, the agent and staff acting as the member: raising a cap spends money", () =>
+    story(
+      ...enrolled,
+      Story.provide(CurrentTerms, metered),
+      Story.provide(CurrentActor, member(payer, ["billing:manage"], "user-1", { _tag: "ApiKey", keyId: "key-synthetic" })),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 100_000 })),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, member(payer, ["billing:manage"], "user-1", { _tag: "OAuth", clientId: "client-synthetic" })),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 100_000 })),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, member(payer, ["billing:manage"], "user-1", { _tag: "Agent", conversationId: "conversation-synthetic" })),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 100_000 })),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, member(payer, ["billing:manage"], "user-1", { ...inPerson, impersonatedBy: UserId.make("staff-1") })),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 100_000 })),
+      Story.rejected(new PersonRequired()),
+      Story.then(customer),
+    ),
+  );
+});
+
+describe("staff and the free tier", () => {
+  it.effect("staff take a customer's free tier away and give it back; a member cannot", () =>
+    story(
+      ...enrolled,
+      Story.provide(CurrentActor, staff("staff-7")),
+      Story.when(new RequirePaymentMethod({ customerId: payer, reason: "Free tier abused" })),
+      Story.then(customer, new PaymentMethodRequired({ by: "staff-7", reason: "Free tier abused" })),
+      Story.replied({ freeTier: false }),
+      Story.when(new RequirePaymentMethod({ customerId: payer, reason: "Free tier abused" })),
+      Story.then(customer),
+      Story.view(Oversight, customer, (v) => {
+        assert.strictEqual(v.freeTier, false);
+        assert.deepStrictEqual(v.workspaces, [payer]);
+        assert.strictEqual(v.lastFreeTierChange?.reason, "Free tier abused");
+        assert.strictEqual(v.lastFreeTierChange?.by, "staff-7");
+      }),
+      Story.when(new RestoreFreeTier({ customerId: payer, reason: "Cleared after review" })),
+      Story.then(customer, new FreeTierRestored({ by: "staff-7", reason: "Cleared after review" })),
+      Story.replied({ freeTier: true }),
+      Story.view(Oversight, customer, (v) => {
+        assert.strictEqual(v.freeTier, true);
+        assert.strictEqual(v.lastFreeTierChange?.freeTier, true);
+        assert.strictEqual(v.lastFreeTierChange?.reason, "Cleared after review");
+      }),
+      Story.when(new RestoreFreeTier({ customerId: WorkspaceId.make("ws-none"), reason: "Cleared after review" })),
+      Story.rejected(new NotBillingWorkspace({ customerId: WorkspaceId.make("ws-none") })),
+      Story.provide(CurrentActor, manager),
+      Story.when(new RequirePaymentMethod({ customerId: payer, reason: "Free tier abused" })),
+      Story.rejected(new StaffOnly()),
+    ),
+  );
+});
+
+describe("reading the standing", () => {
+  it.effect("an opened customer stands on the free plan until a subscription entitles it", () =>
+    story(
+      Story.when(new AddWorkspace({ workspaceId: payer, customerId: payer })),
+      Story.then(customer, new CustomerOpened(), new WorkspaceAdded({ workspaceId: payer })),
+      Story.then(payerWorkspace, new WorkspaceBilled({ customerId: payer })),
+      Story.view(Standing, customer, { plan: "free", standing: "free", freeTier: true, paid: false }),
+    ),
+  );
+});
+
+describe("limits", () => {
+  it.effect("without a payment method: two social accounts, 1 GB, no assistant; none once staff required one", () =>
+    story(
+      ...enrolled,
+      Story.given(secondWorkspace, new WorkspaceBilled({ customerId: payer })),
+      Story.provide(CurrentTerms, metered),
+      Story.query(Limits, { workspaceId: second, socialAccounts: 3 }, {
+        customerId: payer,
+        plan: "free",
+        standing: "free",
+        limits: { socialAccounts: 2, members: null, scheduledPosts: null, assistantRequests: 0, mediaStorage: 1_000_000_000 },
+        connectable: 2,
+      }),
+      Story.given(customer, new PaymentMethodRequired({ by: "staff-7", reason: "Free tier abused" })),
+      Story.query(Limits, { workspaceId: second, socialAccounts: 0 }, (result) => assert.strictEqual(result.connectable, 0)),
+    ),
+  );
+
+  it.effect("per-social-account pricing holds every social account, connects 100 until a first invoice is paid, and grows storage", () =>
+    story(
+      ...enrolled,
+      Story.given(customer, subscription("active")),
+      Story.provide(CurrentTerms, metered),
+      Story.query(Limits, { workspaceId: payer, socialAccounts: 3 }, {
+        plan: "payAsYouGo",
+        limits: { socialAccounts: null, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 15_000_000_000 },
+        connectable: 100,
+      }),
+      Story.given(customer, new FirstInvoicePaid({ invoiceId: "in_synthetic_1" })),
+      Story.query(Limits, { workspaceId: payer, socialAccounts: 0 }, {
+        limits: { socialAccounts: null, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 5_000_000_000 },
+        connectable: null,
+      }),
+    ),
+  );
+
+  it.effect("a legacy plan keeps its own limits; a server that does not bill limits nothing", () =>
+    story(
+      ...enrolled,
+      Story.given(customer, subscription("trialing", "starter")),
+      Story.provide(CurrentTerms, metered),
+      Story.query(Limits, { workspaceId: payer, socialAccounts: 0 }, { plan: "starter", standing: "legacy", connectable: 5 }),
+      Story.provide(CurrentTerms, unmetered),
+      Story.query(Limits, { workspaceId: payer, socialAccounts: 0 }, {
+        customerId: null,
+        plan: null,
+        limits: { socialAccounts: null, members: null, scheduledPosts: null, assistantRequests: null, mediaStorage: null },
+        connectable: null,
+      }),
+    ),
+  );
+});

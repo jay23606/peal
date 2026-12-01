@@ -42,7 +42,10 @@ export interface SignOut {
  */
 export const useSignOut = (): SignOut => {
   const locale = useLocale();
+
+  // The measurement forgets the person, where it runs.
   const forgetMeasurement = useMeasurementSignOut();
+
   const [leaving, setLeaving] = useState(false);
 
   const signOut = useCallback(

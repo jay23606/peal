@@ -1,13 +1,14 @@
 import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
+import { readSocialAccounts } from "peal-domain-social-accounts/Permissions";
 
 import { PlatformsScreen } from "#components/platforms/platforms-screen.tsx";
 import { routing } from "#i18n/routing.ts";
-import { membershipOf } from "#posts/membership.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
+import { viewerOf } from "#workspaces/membership.ts";
 
-// PealAPI's Platforms page, for members who may read channels (the
-// capabilities' endpoint asks channel:read): not found otherwise.
+// PealAPI's Platforms page, for members who may read the workspace's
+// social accounts: not found otherwise.
 const PlatformsPage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/platforms">) => {
@@ -17,9 +18,9 @@ const PlatformsPage = async ({
     notFound();
   }
 
-  const membership = await membershipOf(locale, workspaceId);
+  const { membership } = await viewerOf(locale, workspaceId);
 
-  if (!membership.permissions.includes("channel:read")) {
+  if (!membership.permissions.includes(readSocialAccounts)) {
     notFound();
   }
 

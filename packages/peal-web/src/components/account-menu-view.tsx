@@ -39,6 +39,11 @@ interface AccountMenuViewProps {
    */
   readonly supportChat?: boolean;
   /**
+   * The person's id, whose unread notices the menu counts once the page
+   * has hydrated; none counts nothing.
+   */
+  readonly userId?: string;
+  /**
    * The workspace whose settings hold the person's pages (the one open, or
    * their first): none for someone without any, who has only Sign out.
    */
@@ -177,14 +182,6 @@ const Menu = ({
   );
 };
 
-// Once hydrated, the menu polls the unread count with the visitor's
-// cookies.
-const LiveMenu = (props: AccountMenuViewProps) => {
-  const { announcement, unread } = useUnreadNotices();
-
-  return <Menu {...props} announcement={announcement} unread={unread} />;
-};
-
 /**
  * The signed-in person's corner, at the bottom left of the frame (DESIGN.md,
  * "The frame"): their avatar alone, with a dot while notices wait
@@ -196,9 +193,18 @@ const LiveMenu = (props: AccountMenuViewProps) => {
 export const AccountMenuView = (props: AccountMenuViewProps) => {
   const hydrated = useHydrated();
 
-  return hydrated ? (
-    <LiveMenu {...props} />
+  return hydrated && props.userId !== undefined ? (
+    <CountedMenu {...props} userId={props.userId} />
   ) : (
     <Menu {...props} announcement="" unread={Option.none()} />
   );
+};
+
+// The menu with the person's unread count, read in the browser alone.
+const CountedMenu = (
+  props: AccountMenuViewProps & { readonly userId: string }
+) => {
+  const { announcement, unread } = useUnreadNotices(props.userId);
+
+  return <Menu {...props} announcement={announcement} unread={unread} />;
 };

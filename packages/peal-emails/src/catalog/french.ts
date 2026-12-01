@@ -131,7 +131,7 @@ export const french: EmailCatalog = {
       cancelledLater:
         "Elle est appliquée. Le contrat prend fin le {effectiveAt}, la date que vous avez demandée : il se renouvelle jusque-là, et sa dernière période n’est facturée que jusqu’à ce jour. L’espace de travail conserve son offre jusque-là ; il passe ensuite à l’offre gratuite, avec son contenu.",
       confirm:
-        "Cette adresse gère la facturation d’un contrat sur Peal, mais la demande n’indique pas le numéro de contrat : nous devons nous assurer qu’elle vient de vous. Suivez le lien ci-dessous, sous 30 jours, et choisissez le contrat. La demande est alors appliquée à la date du {receivedAt}, qui fait foi. Rien ne change d’ici là.",
+        "Cette adresse gère la facturation d’un contrat sur Peal : nous devons nous assurer que la demande vient de vous. Suivez le lien ci-dessous, sous 30 jours, et choisissez le contrat. La demande est alors appliquée à la date du {receivedAt}, qui fait foi. Rien ne change d’ici là.",
       expired:
         "Elle n’a pas pu être appliquée : le délai de rétractation de 14 jours était écoulé à la réception de votre déclaration. Le contrat peut être résilié, avec Résilier votre contrat, sur la page de facturation de l’espace de travail dans Peal.",
       notSubscribed:
@@ -139,7 +139,7 @@ export const french: EmailCatalog = {
       nothingToCancel:
         "Il n’y avait rien à résilier : la fin de l’abonnement du contrat est déjà programmée, ou il a pris fin.",
       review:
-        "Nous n’avons pas retrouvé le contrat à partir de ce qu’indique la demande : une personne va l’examiner et vous écrira à cette adresse. Si elle est appliquée, elle l’est à la date du {receivedAt}, qui fait foi. Pour qu’elle soit appliquée immédiatement, renvoyez-la avec le numéro de contrat, qui figure dans l’e-mail de confirmation de votre abonnement.",
+        "Nous n’avons pas retrouvé le contrat à partir de ce qu’indique la demande : une personne va l’examiner et vous écrira à cette adresse. Si elle est appliquée, elle l’est à la date du {receivedAt}, qui fait foi.",
       withdrawn:
         "Elle est appliquée. Le contrat a pris fin le {effectiveAt}, et {refunded} vous sont remboursés sur le moyen de paiement utilisé, dans les 14 jours suivant votre déclaration.",
       withdrawnUnpaid:
@@ -179,9 +179,9 @@ export const french: EmailCatalog = {
       "la plateforme refuse l’application de ce serveur Peal tant que son compte auprès d’elle n’est pas réglé (sur X : crédits épuisés ou plafond de dépenses atteint). Votre publication n’y est pour rien : une fois le problème réglé par l’opérateur du serveur, publiez-la à nouveau.",
     appNotAudited:
       "la plateforme n’accepte que des publications privées de l’application de ce serveur tant qu’elle ne l’a pas approuvée. Rendez le compte privé et la publication visible par son seul propriétaire, ou contactez l’opérateur du serveur.",
-    channelDisabled:
+    socialAccountDisabled:
       "son canal a été désactivé avant son départ. Réactivez le canal, puis programmez-la dans une nouvelle publication.",
-    channelDisconnected:
+    socialAccountDisconnected:
       "son canal a été déconnecté de l’espace de travail avant son départ.",
     contentRejected: "la plateforme a refusé son texte ou son format.",
     mediaRejected: "la plateforme a refusé l’une de ses images ou vidéos.",
@@ -210,7 +210,7 @@ export const french: EmailCatalog = {
       "elle aurait dépassé le plafond mensuel du compte de facturation pour X, ou ce qui peut lui être facturé avant le paiement de sa première facture. Rien n’a été envoyé. Relevez le plafond sur la page de facturation, ou publiez-la à nouveau le mois prochain.",
     paymentFailed:
       "X facture chaque publication, que Peal refacture aux tarifs de X, et le dernier paiement du compte de facturation a échoué : rien ne part au-delà de l’inclus tant qu’il n’est pas réglé. Rien n’a été envoyé. Mettez à jour le moyen de paiement depuis la page de facturation, puis publiez-la à nouveau.",
-    perAccountPricingRequired:
+    perSocialAccountPricingRequired:
       "X facture chaque publication, que Peal refacture aux tarifs de X, et l’abonnement de l’espace de travail est antérieur au tarif par compte, qui seul facture l’usage de X. Rien n’a été envoyé. Passez au tarif par compte sur la page de facturation, puis publiez-la à nouveau.",
     forumThreadNameRequired:
       "le salon est un forum, dont les publications demandent un titre, et la publication n’en avait pas. Copiez la publication, donnez-lui un titre de post de forum dans ses options Discord, puis programmez-la.",
@@ -284,7 +284,7 @@ export const french: EmailCatalog = {
     subject: "Une règle de relance s’est arrêtée",
   },
   followUpRuleStopReasons: {
-    channelGone: "son canal a été déconnecté.",
+    socialAccountGone: "son canal a été déconnecté.",
     starterGone: "la personne qui l’a lancée ne peut plus y publier.",
   },
   commentRuleStopped: {
@@ -295,7 +295,7 @@ export const french: EmailCatalog = {
     subject: "Une règle de réponse aux commentaires s’est arrêtée",
   },
   commentRuleStopReasons: {
-    channelGone: "son canal a été déconnecté.",
+    socialAccountGone: "son canal a été déconnecté.",
     starterGone:
       "la personne qui l’a lancée ne peut plus y répondre aux commentaires.",
   },
@@ -490,7 +490,7 @@ export const french: EmailCatalog = {
   recyclingEndReasons: {
     contentRejected:
       "une plateforme refuse ce que dirait la prochaine publication.",
-    noChannels: "aucun de ses canaux n’est plus connecté.",
+    noSocialAccounts: "aucun de ses canaux n’est plus connecté.",
     planLimit: "l’offre n’a plus de place pour des publications ce mois-là.",
     queueFull: "sa file d’attente n’a plus de créneau libre.",
     queueGone: "sa file d’attente a été supprimée.",

@@ -1,0 +1,519 @@
+import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { memberActing } from "../Acting.ts";
+import { messagesActing } from "../Conversation/Messaging.ts";
+import { MessagesOff } from "../Conversation/MessagesOff.rejection.ts";
+import { replyInInbox, sendMessages } from "../Permissions.ts";
+import { moderationAllowed, ModerationAction, privateRepliesAllowed, privateReplyWindow } from "../Platform.ts";
+import { CommentModerated, EndModeration, ModerationFailed } from "./EndModeration.command.ts";
+import { ModerateComment, ModerationPending, ModerationRequested, ModerationUnavailable } from "./ModerateComment.command.ts";
+import { ConfirmPrivateReply, PrivateReplyConfirmed } from "./ConfirmPrivateReply.command.ts";
+import { EndPrivateReply, PrivateReplySent, PrivateReplyUnconfirmed } from "./EndPrivateReply.command.ts";
+import { HandOverPrivateReply } from "./HandOverPrivateReply.command.ts";
+import { PrivateReplyFailed } from "./PrivateReplyFailed.event.ts";
+import {
+  PrivateReplyExists,
+  PrivateReplyNotPossible,
+  PrivateReplyUnavailable,
+  PrivateReplyWritten,
+  ReplyPrivately,
+} from "./ReplyPrivately.command.ts";
+import { PrivateReplyAttempted, StartPrivateReply } from "./StartPrivateReply.command.ts";
+import { ThreadId } from "../Thread/Thread.id.ts";
+import { ArchiveComment, CommentArchived } from "./ArchiveComment.command.ts";
+import { CommentId } from "./Comment.id.ts";
+import { CommentNotFound } from "./CommentNotFound.rejection.ts";
+import { ConfirmReply, NotUnconfirmed, ReplyConfirmed, ReplyNotFound } from "./ConfirmReply.command.ts";
+import { EndReply, ReplySent, ReplyUnconfirmed } from "./EndReply.command.ts";
+import { Facts } from "./Facts.context.ts";
+import { HandOverReply } from "./HandOverReply.command.ts";
+import { CommentOpened, OpenComment } from "./OpenComment.command.ts";
+import { blocks, FailureReason, maxReplyLength, Reply, type ReplyStatus, webAddress } from "./Reply.ts";
+import { privateReplyIdOf, ReplyId, replyIdOf } from "./Reply.id.ts";
+import { ReplyEmpty } from "./ReplyEmpty.rejection.ts";
+import { ReplyFailed } from "./ReplyFailed.event.ts";
+import { CommentGone, ReplyPending, ReplyToComment, ReplyUnavailable } from "./ReplyToComment.command.ts";
+import { ReplyTooLong } from "./ReplyTooLong.rejection.ts";
+import { ReplyWritten } from "./ReplyWritten.event.ts";
+import { ReplyAttempted, StartReply } from "./StartReply.command.ts";
+
+/**
+ * The last action a member asked of the platform about the comment: on its
+ * way, done, or refused and why.
+ */
+export const Moderation = Schema.Struct({
+  action: ModerationAction,
+  status: Schema.Union([
+    Schema.TaggedStruct("Pending", {}),
+    Schema.TaggedStruct("Done", { at: Schema.DateTimeUtc }),
+    Schema.TaggedStruct("Failed", { at: Schema.DateTimeUtc, reason: FailureReason }),
+  ]),
+});
+export type Moderation = typeof Moderation.Type;
+
+/**
+ * What the workspace decided about one comment: whether it is archived,
+ * the replies it sent, and the last action asked of the platform. A comment nobody acted on has no history here:
+ * what it says, and who wrote it, are in the comments' store.
+ */
+export const CommentState = Schema.Union([
+  Schema.TaggedStruct("Absent", {}),
+  Schema.TaggedStruct("Known", {
+    workspaceId: WorkspaceId,
+    socialAccountId: SocialAccountId,
+    threadId: ThreadId,
+    archived: Schema.Boolean,
+    replies: Schema.Array(Reply),
+    /** The private replies to the comment's author: one a comment, unless it failed. */
+    privateReplies: Schema.Array(Reply),
+    /** The last hide, show again or delete a member asked for; absent until one did. */
+    moderation: Schema.optionalKey(Moderation),
+  }),
+]);
+export type CommentState = typeof CommentState.Type;
+type Known = Extract<CommentState, { readonly _tag: "Known" }>;
+
+/** The reply on its way or in doubt, if one is: no other may start meanwhile. */
+export const blocking = (s: CommentState): Reply | undefined =>
+  s._tag === "Known" ? s.replies.find(blocks) : undefined;
+
+/** The reply with this id. */
+export const replyOf = (s: CommentState, replyId: ReplyId): Reply | undefined =>
+  s._tag === "Known" ? s.replies.find((reply) => reply.replyId === replyId) : undefined;
+
+/** Whether the comment is answered: a reply went out, or may have. */
+export const answered = (s: CommentState): boolean =>
+  s._tag === "Known" && s.replies.some((reply) => reply.status._tag !== "Failed");
+
+/** The text of a reply as the inbox checks it: what is left once spaces at either end are cut. */
+export const checkText = (text: string, maxLength: number | null) => {
+  const length = text.length;
+  if (text.trim() === "") return new ReplyEmpty();
+  if (length > maxReplyLength) return new ReplyTooLong({ length, maximum: maxReplyLength });
+  if (maxLength !== null && length > maxLength) return new ReplyTooLong({ length, maximum: maxLength });
+  return undefined;
+};
+
+const withStatus = (s: CommentState, replyId: ReplyId, status: (reply: Reply) => ReplyStatus): CommentState =>
+  s._tag === "Known"
+    ? {
+        ...s,
+        replies: s.replies.map((reply) => (reply.replyId === replyId ? { ...reply, status: status(reply) } : reply)),
+      }
+    : s;
+
+const pending = (s: CommentState, replyId: ReplyId) => {
+  const reply = replyOf(s, replyId);
+  return reply !== undefined && reply.status._tag === "Pending" ? reply.status : undefined;
+};
+
+/** How each event changes a comment, shared by the aggregate and the views that read it. */
+export const fold = {
+  ReplyWritten: (s: CommentState, e: ReplyWritten, at: DateTime.Utc): CommentState => {
+    const reply: Reply = {
+      replyId: e.replyId,
+      text: e.text,
+      authorId: e.authorId,
+      automationId: e.automationId,
+      writtenAt: at,
+      status: { _tag: "Pending", attemptedAt: null },
+    };
+    return s._tag === "Known"
+      ? { ...s, replies: [...s.replies, reply] }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          threadId: e.threadId,
+          archived: false,
+          replies: [reply],
+          privateReplies: [],
+        };
+  },
+  ReplyAttempted: (s: CommentState, e: ReplyAttempted, at: DateTime.Utc): CommentState =>
+    withStatus(s, e.replyId, () => ({ _tag: "Pending", attemptedAt: at })),
+  ReplySent: (s: CommentState, e: ReplySent, at: DateTime.Utc): CommentState =>
+    withStatus(s, e.replyId, () => ({ _tag: "Sent", at, platformReplyId: e.platformReplyId, permalink: e.permalink })),
+  ReplyFailed: (s: CommentState, e: ReplyFailed, at: DateTime.Utc): CommentState =>
+    withStatus(s, e.replyId, () => ({ _tag: "Failed", at, reason: e.reason })),
+  ReplyUnconfirmed: (s: CommentState, e: ReplyUnconfirmed, at: DateTime.Utc): CommentState =>
+    withStatus(s, e.replyId, () => ({ _tag: "Unconfirmed", at, reason: e.reason })),
+  ReplyConfirmed: (s: CommentState, e: ReplyConfirmed, at: DateTime.Utc): CommentState =>
+    withStatus(s, e.replyId, () =>
+      e.found ? { _tag: "Sent", at, platformReplyId: null, permalink: null } : { _tag: "Failed", at, reason: "notSent" },
+    ),
+  CommentArchived: (s: CommentState, e: CommentArchived): CommentState =>
+    s._tag === "Known"
+      ? { ...s, archived: true }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          threadId: e.threadId,
+          archived: true,
+          replies: [],
+          privateReplies: [],
+        },
+  CommentOpened: (s: CommentState): CommentState => (s._tag === "Known" ? { ...s, archived: false } : s),
+  ModerationRequested: (s: CommentState, e: ModerationRequested): CommentState => {
+    const moderation: Moderation = { action: e.action, status: { _tag: "Pending" } };
+    return s._tag === "Known"
+      ? { ...s, moderation }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          threadId: e.threadId,
+          archived: false,
+          replies: [],
+          privateReplies: [],
+          moderation,
+        };
+  },
+  CommentModerated: (s: CommentState, e: CommentModerated, at: DateTime.Utc): CommentState =>
+    s._tag === "Known" ? { ...s, moderation: { action: e.action, status: { _tag: "Done", at } } } : s,
+  ModerationFailed: (s: CommentState, e: ModerationFailed, at: DateTime.Utc): CommentState =>
+    s._tag === "Known" ? { ...s, moderation: { action: e.action, status: { _tag: "Failed", at, reason: e.reason } } } : s,
+};
+
+/** Whether the platform shows the comment as the members last left it: hidden, or deleted. */
+export const moderatedAs = (s: CommentState): "hidden" | "deleted" | null => {
+  if (s._tag !== "Known" || s.moderation === undefined || s.moderation.status._tag !== "Done") return null;
+  if (s.moderation.action === "delete") return "deleted";
+  return s.moderation.action === "hide" ? "hidden" : null;
+};
+
+const withPrivateStatus = (s: CommentState, replyId: ReplyId, status: ReplyStatus): CommentState =>
+  s._tag === "Known"
+    ? { ...s, privateReplies: s.privateReplies.map((reply) => (reply.replyId === replyId ? { ...reply, status } : reply)) }
+    : s;
+
+/** The private reply with this id. */
+export const privateReplyOf = (s: CommentState, replyId: ReplyId): Reply | undefined =>
+  s._tag === "Known" ? s.privateReplies.find((reply) => reply.replyId === replyId) : undefined;
+
+const privatePending = (s: CommentState, replyId: ReplyId) => {
+  const reply = privateReplyOf(s, replyId);
+  return reply !== undefined && reply.status._tag === "Pending" ? reply.status : undefined;
+};
+
+/** How each private reply's event changes a comment, shared by the aggregate and its member view. */
+export const privateFold = {
+  PrivateReplyWritten: (s: CommentState, e: PrivateReplyWritten, at: DateTime.Utc): CommentState => {
+    const reply: Reply = {
+      replyId: e.replyId,
+      text: e.text,
+      authorId: e.authorId,
+      automationId: null,
+      writtenAt: at,
+      status: { _tag: "Pending", attemptedAt: null },
+    };
+    return s._tag === "Known"
+      ? { ...s, privateReplies: [...s.privateReplies, reply] }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          threadId: e.threadId,
+          archived: false,
+          replies: [],
+          privateReplies: [reply],
+        };
+  },
+  PrivateReplyAttempted: (s: CommentState, e: PrivateReplyAttempted, at: DateTime.Utc): CommentState =>
+    withPrivateStatus(s, e.replyId, { _tag: "Pending", attemptedAt: at }),
+  PrivateReplySent: (s: CommentState, e: PrivateReplySent, at: DateTime.Utc): CommentState =>
+    withPrivateStatus(s, e.replyId, { _tag: "Sent", at, platformReplyId: e.platformMessageId, permalink: null }),
+  PrivateReplyFailed: (s: CommentState, e: PrivateReplyFailed, at: DateTime.Utc): CommentState =>
+    withPrivateStatus(s, e.replyId, { _tag: "Failed", at, reason: e.reason }),
+  PrivateReplyUnconfirmed: (s: CommentState, e: PrivateReplyUnconfirmed, at: DateTime.Utc): CommentState =>
+    withPrivateStatus(s, e.replyId, { _tag: "Unconfirmed", at, reason: e.reason }),
+  PrivateReplyConfirmed: (s: CommentState, e: PrivateReplyConfirmed, at: DateTime.Utc): CommentState =>
+    withPrivateStatus(
+      s,
+      e.replyId,
+      e.found ? { _tag: "Sent", at, platformReplyId: null, permalink: null } : { _tag: "Failed", at, reason: "notSent" },
+    ),
+};
+
+/** The most a private reply holds: Instagram takes 1,000 UTF-8 bytes, Messenger 2,000 characters. */
+export const privateReplyRefusal = (text: string, platform: string) => {
+  const empty = checkText(text, null);
+  if (empty !== undefined) return empty;
+  if (platform === "instagram") {
+    const bytes = new TextEncoder().encode(text).length;
+    return bytes > 1_000 ? new ReplyTooLong({ length: bytes, maximum: 1_000 }) : undefined;
+  }
+  return text.length > 2_000 ? new ReplyTooLong({ length: text.length, maximum: 2_000 }) : undefined;
+};
+
+/** The comment of the caller's workspace, when the actor may act in it; CommentNotFound for another's. */
+const ownComment = Effect.fn(function* (workspaceId: WorkspaceId, commentId: CommentId) {
+  const actor = yield* memberActing(replyInInbox);
+  if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) return yield* new CommentNotFound({ commentId });
+  return actor;
+});
+
+/**
+ * One comment, as the workspace dealt with it: its replies (one on its way
+ * or in doubt at a time, each sent once) and whether it is archived.
+ */
+export class Comment extends Domain.Aggregate(
+  "Comment",
+  {
+    id: CommentId,
+    state: CommentState,
+    initial: { _tag: "Absent" },
+    commands: [
+      ReplyToComment,
+      StartReply,
+      EndReply,
+      HandOverReply,
+      ConfirmReply,
+      ArchiveComment,
+      OpenComment,
+      ReplyPrivately,
+      StartPrivateReply,
+      EndPrivateReply,
+      HandOverPrivateReply,
+      ConfirmPrivateReply,
+      ModerateComment,
+      EndModeration,
+    ],
+    keyOf: (command) => command.commentId,
+    decide: {
+      ReplyToComment: Effect.fn(function* (s, cmd) {
+        const facts = yield* Facts;
+        yield* memberActing(replyInInbox);
+        if (facts._tag !== "Known") return yield* new CommentNotFound({ commentId: cmd.commentId });
+        const actor = yield* ownComment(facts.workspaceId, cmd.commentId);
+        if (!facts.shown) return yield* new CommentGone({ commentId: cmd.commentId });
+        if (facts.replying !== "available") return yield* new ReplyUnavailable({ standing: facts.replying });
+        const refused = checkText(cmd.text, facts.maxLength);
+        if (refused !== undefined) return yield* refused;
+        const waiting = blocking(s);
+        if (waiting !== undefined) return yield* new ReplyPending({ replyId: waiting.replyId });
+        return [
+          new ReplyWritten({
+            replyId: replyIdOf(cmd.commentId, s._tag === "Known" ? s.replies.length + 1 : 1),
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+            threadId: facts.threadId,
+            text: cmd.text,
+            authorId: actor.via?._tag === "ApiKey" ? null : actor.userId,
+            automationId: null,
+          }),
+        ];
+      }),
+      StartReply: (s, cmd) => {
+        const status = pending(s, cmd.replyId);
+        return status !== undefined && status.attemptedAt === null ? [new ReplyAttempted({ replyId: cmd.replyId })] : [];
+      },
+      EndReply: (s, cmd) => {
+        if (pending(s, cmd.replyId) === undefined) return [];
+        const outcome = cmd.outcome;
+        switch (outcome._tag) {
+          case "Sent":
+            return [
+              new ReplySent({
+                replyId: cmd.replyId,
+                platformReplyId: outcome.platformReplyId,
+                permalink: webAddress(outcome.permalink),
+              }),
+            ];
+          case "Failed":
+            return [new ReplyFailed({ replyId: cmd.replyId, reason: outcome.reason })];
+          case "Unconfirmed":
+            return [new ReplyUnconfirmed({ replyId: cmd.replyId, reason: outcome.reason })];
+        }
+      },
+      HandOverReply: (s, cmd) => {
+        const status = pending(s, cmd.replyId);
+        return status !== undefined && status.attemptedAt === null
+          ? [new ReplyFailed({ replyId: cmd.replyId, reason: "stranded" })]
+          : [];
+      },
+      ConfirmReply: Effect.fn(function* (s, cmd) {
+        if (s._tag !== "Known") {
+          yield* memberActing(replyInInbox);
+          return yield* new CommentNotFound({ commentId: cmd.commentId });
+        }
+        yield* ownComment(s.workspaceId, cmd.commentId);
+        const reply = replyOf(s, cmd.replyId);
+        if (reply === undefined) return yield* new ReplyNotFound({ replyId: cmd.replyId });
+        if (reply.status._tag !== "Unconfirmed") return yield* new NotUnconfirmed({ status: reply.status._tag });
+        return [new ReplyConfirmed({ replyId: cmd.replyId, found: cmd.found })];
+      }),
+      ArchiveComment: Effect.fn(function* (s, cmd) {
+        const facts = yield* Facts;
+        yield* memberActing(replyInInbox);
+        const where: Pick<Known, "workspaceId" | "socialAccountId" | "threadId"> | undefined =
+          s._tag === "Known" ? s : facts._tag === "Known" ? facts : undefined;
+        if (where === undefined) return yield* new CommentNotFound({ commentId: cmd.commentId });
+        yield* ownComment(where.workspaceId, cmd.commentId);
+        if (s._tag === "Known" && s.archived) return [];
+        return [new CommentArchived({ workspaceId: where.workspaceId, socialAccountId: where.socialAccountId, threadId: where.threadId })];
+      }),
+      OpenComment: Effect.fn(function* (s, cmd) {
+        const facts = yield* Facts;
+        yield* memberActing(replyInInbox);
+        const workspaceId = s._tag === "Known" ? s.workspaceId : facts._tag === "Known" ? facts.workspaceId : undefined;
+        if (workspaceId === undefined) return yield* new CommentNotFound({ commentId: cmd.commentId });
+        yield* ownComment(workspaceId, cmd.commentId);
+        return s._tag === "Known" && s.archived ? [new CommentOpened()] : [];
+      }),
+      ReplyPrivately: Effect.fn(function* (s, cmd, { now }) {
+        const facts = yield* Facts;
+        yield* memberActing(sendMessages);
+        if (facts._tag !== "Known") return yield* new CommentNotFound({ commentId: cmd.commentId });
+        const actor = yield* messagesActing(sendMessages, undefined, facts.applications);
+        if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
+          return yield* new CommentNotFound({ commentId: cmd.commentId });
+        }
+        if (facts.fromSocialAccount) return yield* new PrivateReplyNotPossible({ reason: "ownComment" });
+        if (!facts.shown) return yield* new PrivateReplyNotPossible({ reason: "gone" });
+        if (
+          DateTime.toEpochMillis(DateTime.addDuration(facts.writtenAt, privateReplyWindow)) <= DateTime.toEpochMillis(now)
+        ) {
+          return yield* new PrivateReplyNotPossible({ reason: "tooOld" });
+        }
+        if (!facts.messagesOn) return yield* new MessagesOff();
+        if (!privateRepliesAllowed(facts.platform)) return yield* new PrivateReplyUnavailable({ standing: "unsupported" });
+        if (facts.privateReplying !== "available") {
+          return yield* new PrivateReplyUnavailable({ standing: facts.privateReplying });
+        }
+        const refused = privateReplyRefusal(cmd.text, facts.platform);
+        if (refused !== undefined) return yield* refused;
+        const held = s._tag === "Known" ? s.privateReplies.find((reply) => reply.status._tag !== "Failed") : undefined;
+        if (held !== undefined) return yield* new PrivateReplyExists({ replyId: held.replyId });
+        return [
+          new PrivateReplyWritten({
+            replyId: privateReplyIdOf(cmd.commentId, s._tag === "Known" ? s.privateReplies.length + 1 : 1),
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+            threadId: facts.threadId,
+            text: cmd.text,
+            authorId: actor.via?._tag === "ApiKey" ? null : actor.userId,
+          }),
+        ];
+      }),
+      ModerateComment: Effect.fn(function* (s, cmd) {
+        const facts = yield* Facts;
+        yield* memberActing(replyInInbox);
+        if (facts._tag !== "Known") return yield* new CommentNotFound({ commentId: cmd.commentId });
+        yield* ownComment(facts.workspaceId, cmd.commentId);
+        const now = moderatedAs(s);
+        if (now === "deleted" || !facts.shown) return yield* new CommentGone({ commentId: cmd.commentId });
+        if (!moderationAllowed(facts.platform, cmd.action)) return yield* new ModerationUnavailable({ standing: "unsupported" });
+        if (facts.moderating !== "available") return yield* new ModerationUnavailable({ standing: facts.moderating });
+        const last = s._tag === "Known" ? s.moderation : undefined;
+        if (last?.status._tag === "Pending") {
+          return last.action === cmd.action ? [] : yield* new ModerationPending({ action: last.action });
+        }
+        if ((cmd.action === "hide" && now === "hidden") || (cmd.action === "unhide" && now === null && last !== undefined)) return [];
+        return [
+          new ModerationRequested({
+            action: cmd.action,
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+            threadId: facts.threadId,
+          }),
+        ];
+      }),
+      EndModeration: (s, cmd) => {
+        const last = s._tag === "Known" ? s.moderation : undefined;
+        if (last?.status._tag !== "Pending" || last.action !== cmd.action) return [];
+        return cmd.outcome._tag === "Done"
+          ? [new CommentModerated({ action: cmd.action })]
+          : [new ModerationFailed({ action: cmd.action, reason: cmd.outcome.reason })];
+      },
+      StartPrivateReply: (s, cmd) => {
+        const status = privatePending(s, cmd.replyId);
+        return status !== undefined && status.attemptedAt === null ? [new PrivateReplyAttempted({ replyId: cmd.replyId })] : [];
+      },
+      EndPrivateReply: (s, cmd) => {
+        if (privatePending(s, cmd.replyId) === undefined) return [];
+        const outcome = cmd.outcome;
+        switch (outcome._tag) {
+          case "Sent":
+            return [new PrivateReplySent({ replyId: cmd.replyId, platformMessageId: outcome.platformReplyId })];
+          case "Failed":
+            return [new PrivateReplyFailed({ replyId: cmd.replyId, reason: outcome.reason })];
+          case "Unconfirmed":
+            return [new PrivateReplyUnconfirmed({ replyId: cmd.replyId, reason: outcome.reason })];
+        }
+      },
+      HandOverPrivateReply: (s, cmd) => {
+        const status = privatePending(s, cmd.replyId);
+        return status !== undefined && status.attemptedAt === null
+          ? [new PrivateReplyFailed({ replyId: cmd.replyId, reason: "stranded" })]
+          : [];
+      },
+      ConfirmPrivateReply: Effect.fn(function* (s, cmd) {
+        const facts = yield* Facts;
+        yield* memberActing(sendMessages);
+        if (s._tag !== "Known") return yield* new CommentNotFound({ commentId: cmd.commentId });
+        const actor = yield* messagesActing(sendMessages, undefined, facts._tag === "Known" ? facts.applications : []);
+        if (actor._tag !== "Member" || actor.workspaceId !== s.workspaceId) {
+          return yield* new CommentNotFound({ commentId: cmd.commentId });
+        }
+        const reply = privateReplyOf(s, cmd.replyId);
+        if (reply === undefined) return yield* new ReplyNotFound({ replyId: cmd.replyId });
+        if (reply.status._tag !== "Unconfirmed") return yield* new NotUnconfirmed({ status: reply.status._tag });
+        return [new PrivateReplyConfirmed({ replyId: cmd.replyId, found: cmd.found })];
+      }),
+    },
+    evolve: {
+      ModerationRequested: (s, e) => fold.ModerationRequested(s, e),
+      CommentModerated: (s, e, { at }) => fold.CommentModerated(s, e, at),
+      ModerationFailed: (s, e, { at }) => fold.ModerationFailed(s, e, at),
+      ReplyWritten: (s, e, { at }) => fold.ReplyWritten(s, e, at),
+      ReplyAttempted: (s, e, { at }) => fold.ReplyAttempted(s, e, at),
+      ReplySent: (s, e, { at }) => fold.ReplySent(s, e, at),
+      ReplyFailed: (s, e, { at }) => fold.ReplyFailed(s, e, at),
+      ReplyUnconfirmed: (s, e, { at }) => fold.ReplyUnconfirmed(s, e, at),
+      ReplyConfirmed: (s, e, { at }) => fold.ReplyConfirmed(s, e, at),
+      CommentArchived: (s, e) => fold.CommentArchived(s, e),
+      CommentOpened: (s) => fold.CommentOpened(s),
+      PrivateReplyWritten: (s, e, { at }) => privateFold.PrivateReplyWritten(s, e, at),
+      PrivateReplyAttempted: (s, e, { at }) => privateFold.PrivateReplyAttempted(s, e, at),
+      PrivateReplySent: (s, e, { at }) => privateFold.PrivateReplySent(s, e, at),
+      PrivateReplyFailed: (s, e, { at }) => privateFold.PrivateReplyFailed(s, e, at),
+      PrivateReplyUnconfirmed: (s, e, { at }) => privateFold.PrivateReplyUnconfirmed(s, e, at),
+      PrivateReplyConfirmed: (s, e, { at }) => privateFold.PrivateReplyConfirmed(s, e, at),
+    },
+    reply: {
+      ReplyPrivately: (s) => ({
+        replyId: s._tag === "Known" ? s.privateReplies[s.privateReplies.length - 1]!.replyId : ReplyId.make(""),
+      }),
+      StartPrivateReply: (s, events) => {
+        const attempted = events.find((e) => e._tag === "PrivateReplyAttempted");
+        const reply = attempted === undefined ? undefined : privateReplyOf(s, attempted.replyId);
+        return {
+          call:
+            s._tag === "Known" && reply?.status._tag === "Pending" && reply.status.attemptedAt !== null
+              ? { _tag: "Send" as const, socialAccountId: s.socialAccountId, startedAt: reply.status.attemptedAt }
+              : { _tag: "Stop" as const },
+        };
+      },
+      ReplyToComment: (s) => ({
+        replyId: s._tag === "Known" ? s.replies[s.replies.length - 1]!.replyId : ReplyId.make(""),
+      }),
+      StartReply: (s, events) => {
+        const attempted = events.find((e) => e._tag === "ReplyAttempted");
+        const reply = attempted === undefined ? undefined : replyOf(s, attempted.replyId);
+        return {
+          call:
+            s._tag === "Known" && reply !== undefined && reply.status._tag === "Pending" && reply.status.attemptedAt !== null
+              ? { _tag: "Send" as const, socialAccountId: s.socialAccountId, startedAt: reply.status.attemptedAt }
+              : { _tag: "Stop" as const },
+        };
+      },
+    },
+  },
+  { description: "One comment as the workspace dealt with it: its replies, each sent once, and whether it is archived." },
+) {}
