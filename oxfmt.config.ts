@@ -34,6 +34,7 @@ export const alchemyPackages = [
   "packages/peal-stacks/environment/**",
   "packages/peal-stacks/github/**",
   "packages/peal-stacks/app/**",
+  "packages/peal-stacks/cli-image/**",
   "packages/peal-stacks/providers/**",
   "packages/peal-stacks/servers/**",
   "packages/peal-stacks/uptime/**",

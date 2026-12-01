@@ -2,6 +2,12 @@ import type { Recorded } from "peal-stacks-account/Recording";
 import { ingressRules } from "../src/Routes.ts";
 import { environmentSettings } from "../src/Settings.ts";
 
+import {
+  cliDocs,
+  cliReleaseDownloads,
+  cliWorkerSource,
+} from "../src/CliHost.ts";
+
 /**
  * Every resource production's stage makes, as the engine records it for the
  * synthetic Account outputs of Environment.test.ts. Change it only with a
@@ -447,6 +453,24 @@ export const productionResources: ReadonlyArray<Recorded> = [
       name: "Peal docs assistant",
       domains: ["docs.peal.social"],
       mode: "managed",
+    },
+    removalPolicy: "destroy",
+  },
+  {
+    type: "Cloudflare.Worker",
+    id: "CliHost",
+    props: {
+      name: "peal-production-cli",
+      script: cliWorkerSource(cliReleaseDownloads, cliDocs),
+      compatibility: {
+        date: "2026-11-01",
+      },
+      workersDev: false,
+      domain: {
+        name: "cli.peal.social",
+        zoneId: "zone-synthetic",
+      },
+      isExternal: true,
     },
     removalPolicy: "destroy",
   },
