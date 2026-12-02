@@ -187,6 +187,12 @@ several:
   with type-aware rules, and oxfmt. Each package has its own
   `oxlint.config.ts`. Parse values with Effect Schema rather than asserting
   types or checking `typeof`.
+- `bun run check` ends with Knip (`knip.config.ts`): an unused file or
+  dependency, or an unlisted one, fails it. A file a tool loads by
+  convention, or a script run by hand, joins its workspace's `entry`
+  there; delete what nothing uses rather than ignore it. `bun run knip`
+  also prints the unused exports, a backlog the check leaves out, and
+  Knip's MCP server (`.mcp.json`) runs it and reads its docs.
 - Effect's language service (`@effect/tsgo`) checks Effect code in `tsc`:
   `scripts/patch-typescript.ts` patches the workspace's TypeScript, from
   the root `prepare` (a TypeScript it has no build for is a warning there)
@@ -519,7 +525,8 @@ each stack's guide.
 - A secret a stack makes stays in its encrypted state, with a copy in the
   owner's Proton Pass vault where losing the state would lose data.
   Credentials outside services issue live in Proton Pass and reach a
-  deploy through the stack's `*.pass.env` references (`pass-cli run`).
+  deploy through Varlock, from the stack's `.env.schema` and its
+  stage's `.env.<stage>` of references (`packages/peal-stacks/AGENTS.md`).
   Never print them, write them to a file, or give them to other systems,
   GitHub included: the images are built on the operator's machine and
   sent to the server over SSH.
