@@ -246,7 +246,11 @@ several:
   (`.github/workflows/upstream-builds.yml`, one pull request; `--check` by
   hand), and rebuilds `@alchemy.run/ai` and `@alchemy.run/pi`, which the
   registry does not serve yet, from Alchemy's sources into
-  `vendor/alchemy-ai/`.
+  `vendor/alchemy-ai/`. A distilled package may follow an open pull
+  request's build, pinned as its preview comment gives it
+  (`…/<package>/pr:<number>:<commit>`): the daily run follows the pull
+  request's newer builds, moves the package to main's build once it
+  merges, and `--check` fails if it closes unmerged.
 - A change to the contract regenerates the SDK in the same change:
   `bun nx run peal-sdk:generate`, which writes the contract's document
   first. `peal-sdk`'s tests and CI's plan fail while the document and the
