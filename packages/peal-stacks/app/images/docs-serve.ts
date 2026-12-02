@@ -1,4 +1,4 @@
-// Loaded before Blume's Node build in the docs image (docs.Dockerfile, with
+// Loaded before Blume's Node build in the docs image (`docs.ts`, with
 // node --import), to put two settings of the stack's where Blume reads
 // them. Node runs this file as it is, stripping its types.
 //
@@ -22,7 +22,7 @@
 // TURNSTILE_SECRET_KEY.
 //
 // Every answer says noindex, nofollow in a header, as the static image's
-// docs do (config/static/default.conf), until peal.social's pages are
+// docs do (`static-nginx.conf`), until peal.social's pages are
 // indexable (packages/peal-ui/src/lib/site/links.ts): Blume has no setting
 // for every page.
 import { subscribe } from "node:diagnostics_channel";

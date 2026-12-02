@@ -5,18 +5,25 @@ import path from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { copiedPaths, imageSources, treeTag, uncommittedPaths } from "../src/RepositoryImage.ts";
+import {
+  copiedPaths,
+  imageSources,
+  type RepositoryImageName,
+  repositoryDockerfiles,
+  treeTag,
+  uncommittedPaths,
+} from "../src/RepositoryImage.ts";
 
 /** The images a server's stage builds from the repository (`Web.ts`, `Site.ts`, `DocsServer.ts`, `Blog.ts`). */
-const images = ["web", "static", "docs", "blog"];
+const images = Object.keys(repositoryDockerfiles) as RepositoryImageName[];
 
 /** What every one of them copies from the root: an install's inputs and the compiler's settings. */
 const rootInputs = ["package.json", "bun.lock", "patches", "tsconfig.base.json"];
 
 describe("what an image's tag hashes", () => {
-  it.each(images)("the %s image's tag covers the root files its Dockerfile copies", (name) => {
+  it.each(images)("the %s image's tag covers the root files its Dockerfile copies, and the module that writes it", (name) => {
     const sources = imageSources(name);
-    expect(sources).toEqual(expect.arrayContaining([`packages/peal-docker/${name}.Dockerfile`, ".dockerignore", ...rootInputs]));
+    expect(sources).toEqual(expect.arrayContaining([`packages/peal-stacks/app/images/${name}.ts`, ".dockerignore", ...rootInputs]));
   });
 
   it("reads every plain COPY, its sources and not its destination, and leaves out what comes from a stage", () => {
@@ -31,12 +38,12 @@ describe("what an image's tag hashes", () => {
       "COPY packages/peal-ui packages/peal-ui",
       "FROM nginx",
       "COPY --from=build /app/dist /usr/share/nginx/site",
-      "COPY packages/peal-docker/config/static/default.conf /etc/nginx/conf.d/default.conf",
+      "COPY packages/peal-stacks/app/images/static-nginx.conf /etc/nginx/conf.d/default.conf",
     ].join("\n");
     expect(copiedPaths(dockerfile)).toEqual([
       "bun.lock",
       "package.json",
-      "packages/peal-docker/config/static/default.conf",
+      "packages/peal-stacks/app/images/static-nginx.conf",
       "packages/peal-ui",
       "packages/peal-ui/package.json",
       "patches",

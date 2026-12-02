@@ -1,12 +1,30 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
+import { writtenDockerfile } from "peal-server/Docker/ContentTag";
 import { ShippedImage } from "peal-server/Docker/ShippedImage";
+import { blogDockerfile } from "../images/blog.ts";
+import { docsDockerfile } from "../images/docs.ts";
+import { staticDockerfile } from "../images/static.ts";
+import { webDockerfile } from "../images/web.ts";
 
-/** The repository's root: the images of `packages/peal-docker` build from it (`.dockerignore` there). */
+/**
+ * The images a stage builds from the repository, each a Dockerfile's text
+ * that TypeScript writes (`images/<name>.ts`): the web app's, the site's
+ * and docs' static files on nginx, the docs' server, the blog's.
+ */
+export const repositoryDockerfiles = {
+  web: webDockerfile,
+  static: staticDockerfile,
+  docs: docsDockerfile,
+  blog: blogDockerfile,
+} as const;
+
+export type RepositoryImageName = keyof typeof repositoryDockerfiles;
+
+/** The repository's root: the images build from it (`.dockerignore` there). */
 export const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /** What every build from the root reads besides its Dockerfile's `COPY` lines: which files the context leaves out. */
@@ -17,7 +35,7 @@ const contextFiles = [".dockerignore"];
  * each `COPY` that does not copy from a stage or an image (`--from`), its
  * flags and its destination left out, a line continued with `\` read
  * whole. An `ADD`, or a `COPY` in JSON form, which this reading would get
- * wrong, is refused: a Dockerfile of `packages/peal-docker` uses neither.
+ * wrong, is refused: an image of `images/` uses neither.
  */
 export const copiedPaths = (dockerfile: string): ReadonlyArray<string> => {
   const instructions = dockerfile
@@ -77,19 +95,20 @@ export const treeTag = (
 };
 
 /**
- * What an image of `packages/peal-docker/<name>.Dockerfile` is built from:
- * the Dockerfile, the context's `.dockerignore` and every path it copies
- * (the root's `package.json`, `bun.lock`, `patches` and
+ * What an image of `images/<name>.ts` is built from: the module that
+ * writes its Dockerfile, the context's `.dockerignore` and every path the
+ * Dockerfile copies (the root's `package.json`, `bun.lock`, `patches` and
  * `tsconfig.base.json` among them), read from its `COPY` lines so the tag
  * follows the Dockerfile.
  */
-export const imageSources = (name: string, root: string = repositoryRoot): ReadonlyArray<string> => {
-  const dockerfile = `packages/peal-docker/${name}.Dockerfile`;
-  return [dockerfile, ...contextFiles, ...copiedPaths(readFileSync(`${root}${dockerfile}`, "utf8"))];
-};
+export const imageSources = (name: RepositoryImageName): ReadonlyArray<string> => [
+  `packages/peal-stacks/app/images/${name}.ts`,
+  ...contextFiles,
+  ...copiedPaths(repositoryDockerfiles[name]),
+];
 
 /**
- * An image of `packages/peal-docker/<name>.Dockerfile`, built from the
+ * An image of `images/<name>.ts`, built from the
  * repository's root with `args`, tagged by {@link treeTag} of what it is
  * built from ({@link imageSources}). Built on the deploying machine and
  * sent to a server's engine, never built on a server
@@ -105,7 +124,7 @@ export const imageSources = (name: string, root: string = repositoryRoot): Reado
  */
 export const RepositoryImage = (
   id: string,
-  name: string,
+  name: RepositoryImageName,
   args: Readonly<Record<string, string>> = {},
   // Arguments known only once the deploy runs (another stack's outputs):
   // given to the build, outside the tag.
@@ -125,7 +144,8 @@ export const RepositoryImage = (
       tag: treeTag(sources, args),
       build: {
         context: repositoryRoot,
-        dockerfile: `${repositoryRoot}packages/peal-docker/${name}.Dockerfile`,
+        // Written outside the context, which is the repository's root.
+        dockerfile: yield* Effect.sync(() => writtenDockerfile(`${name}-image`, repositoryDockerfiles[name])),
         args: { ...args, ...lateArgs },
       },
     });

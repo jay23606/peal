@@ -10,14 +10,16 @@
 #   and distilled's packages, pinned by commit on their preview registries,
 #   which the daily upstream-builds.yml moves (scripts/upstream-builds.ts);
 # - not asked of Dependabot: the dependencies ignored below;
-# - not read by Dependabot: CI's service images and Betterleaks' version and checksum (.github/workflows/ci.yml); each
-#   Dockerfile's `# syntax=` image and the server's `COPY --from` ffmpeg
-#   image (it reads FROM lines only); pgBackRest's apt pin
-#   (postgres.Dockerfile); the packages the server's runtime
-#   image installs (sharp and its `@img/*` binaries, in
-#   packages/peal-server/src/Docker/images/runtime.Dockerfile), which the
-#   `sharp` group's pull request must move to the version it brings
-#   (test/Runtime.test.ts fails until it does);
+# - not read by Dependabot: CI's service images and Betterleaks' version and checksum (.github/workflows/ci.yml); the
+#   images the stacks build, whose Dockerfiles TypeScript writes
+#   (packages/peal-stacks/app/images/, packages/peal-server/src/Docker/images/):
+#   their base images, `# syntax=` images and `COPY --from` images, pinned
+#   by tag and digest, Bun's and Node's following .bun-version and CI's Node
+#   (the App stack's test/Images.test.ts fails until they move with them);
+#   pgBackRest's apt pin (images/postgres.ts); the packages the server's
+#   runtime image installs (sharp and its `@img/*` binaries, in
+#   images/runtime.ts), which the `sharp` group's pull request must move to
+#   the version it brings (test/Runtime.test.ts fails until it does);
 # - majors of Postgres and Node: a Postgres major needs its data upgraded
 #   (pg_upgrade, by a runbook), and Node stays on its LTS line.
 version: 2
@@ -200,35 +202,6 @@ updates:
       actions:
         patterns:
           - "*"
-
-  # The images the Dockerfiles build on, pinned by tag and digest. Bun's and
-  # Node's follow .bun-version and CI's Node: compose.test.ts fails until
-  # those move with them.
-  - package-ecosystem: docker
-    directory: /packages/peal-docker
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: chore
-      include: scope
-    ignore:
-      - dependency-name: postgres
-        update-types: ["version-update:semver-major"]
-      - dependency-name: node
-        update-types: ["version-update:semver-major"]
-    # Minor and patch releases go together; a major comes alone, to be read.
-    groups:
-      runtimes:
-        patterns:
-          - oven/bun
-          - node
-        update-types: [minor, patch]
-      base-images:
-        patterns:
-          - "*"
-        update-types: [minor, patch]
 
   # The compose files' images: the development stack's by tag, production's
   # and the self-host overlay's by tag and digest, at the version development

@@ -10,7 +10,7 @@
 // (peal_blog), S3_ENDPOINT, S3_BUCKET (peal-blog), S3_ACCESS_KEY_ID and
 // S3_SECRET_ACCESS_KEY, and BLOG_ORIGIN, the origin the admin runs at
 // (http://localhost:4324). It refuses any host but 127.0.0.1 or localhost:
-// production's database and bucket are made by Ansible and Pulumi.
+// a server's database and bucket are the App and Environment stacks'.
 //
 // It creates what is missing and changes nothing on a second run. The CORS
 // rule keeps the bucket's other rules.

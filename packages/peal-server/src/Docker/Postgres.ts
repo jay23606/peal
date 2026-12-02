@@ -1,5 +1,4 @@
 import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import { makeRandom } from "alchemy";
@@ -10,7 +9,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { contentTag } from "./ContentTag.ts";
+import { textTag, writtenDockerfile } from "./ContentTag.ts";
+import { postgresDockerfile } from "./images/postgres.ts";
 import { Engine, Swarm } from "./Engine.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 import type { BackupBucket } from "./Backups.ts";
@@ -26,8 +26,6 @@ export const databaseUser = user;
 /** What the services on the network reach Postgres by. */
 export const alias = "postgres";
 
-/** Production's Postgres image, with pgBackRest: built from `packages/peal-docker/postgres.Dockerfile`. */
-export const dockerfile = fileURLToPath(new URL("../../../peal-docker/postgres.Dockerfile", import.meta.url));
 
 /**
  * The overlay network of Peal's processes: Postgres, the cluster's runners,
@@ -67,13 +65,15 @@ export const ServerPlatform = Context.Reference<Output.Output<string> | undefine
   defaultValue: () => undefined,
 });
 
-/** Postgres's image, built once on the stage's engine; the blog's setup runs `psql` from it too. */
+/** Postgres's image, with pgBackRest (`images/postgres.ts`), built once on the stage's engine; the blog's setup runs `psql` from it too. */
 export const PostgresImage = Effect.gen(function* () {
   const engine = yield* Engine;
   const platform = yield* ServerPlatform;
+  const dockerfile = yield* Effect.sync(() => writtenDockerfile("postgres", postgresDockerfile));
   return yield* Docker.Image("PostgresImage", {
     ...engine,
-    tag: contentTag(dockerfile),
+    // The tag the Dockerfile had as a file: the move rolls nothing over.
+    tag: textTag(postgresDockerfile),
     // It copies nothing in: its folder is the context.
     build: { context: dirname(dockerfile), dockerfile, options: steadyBuild(), ...(platform === undefined ? {} : { platform }) },
   });

@@ -55,8 +55,8 @@ export const socialAccounts: readonly SocialAccount[] = [
  * page says noindex, nofollow. The site's robots.txt allows crawling all
  * the same: a crawler that may not fetch a page never reads its noindex,
  * and lists the bare address anyway for anyone who searches for it. The
- * docs say the same in a header until then (peal-docker's
- * config/static/default.conf and config/docs/serve.ts): at launch, drop it
+ * docs say the same in a header until then (the App
+ * stack's images/static-nginx.conf and images/docs-serve.ts): at launch, drop it
  * there too.
  */
 export const indexable = false;

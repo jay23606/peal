@@ -1,6 +1,6 @@
 // What the blog's image endpoint (Astro's, at <base>/_image) takes. Its
-// answers are cached at Cloudflare's edge by their whole query (the Pulumi
-// project's site-cache rule), so a request Astro would never build, with
+// answers are cached at Cloudflare's edge by their whole query (the Account
+// stack's site-cache rule), so a request Astro would never build, with
 // parameters of its own, another source or an odd size, would miss that
 // cache and make the server resize again: the guard answers 404 to it. The
 // rules follow Astro's sharp service (getURL in

@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 
 import { describe, expect, it } from "vitest";
 
-import { readerAddressOf } from "../config/docs/serve.ts";
+import { readerAddressOf } from "../images/docs-serve.ts";
 
 describe(readerAddressOf, () => {
   it.each([

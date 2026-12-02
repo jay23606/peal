@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { sharedFolder, writeShared } from "./SharedFiles.ts";
 
 /** Every file under `path` (or `path` itself), sorted, so the hash does not depend on the walk. */
 const filesOf = (path: string): ReadonlyArray<string> =>
@@ -31,4 +33,25 @@ export const contentTag = (...paths: ReadonlyArray<string>): string => {
     }
   }
   return hash.digest("hex").slice(0, 16);
+};
+
+/**
+ * The tag {@link contentTag} gives one file holding `text`: an image whose
+ * Dockerfile TypeScript writes keeps the tag it had when the Dockerfile was
+ * a file, and rolls nothing over for the move.
+ */
+export const textTag = (text: string): string =>
+  createHash("sha256").update("").update("\0").update(text).update("\0").digest("hex").slice(0, 16);
+
+/**
+ * A folder of its own on the deploying machine holding `text` as its
+ * `Dockerfile`, named after `name` and the text's tag: the context of an
+ * image that copies nothing from it. Answers the Dockerfile's path.
+ */
+export const writtenDockerfile = (name: string, text: string): string => {
+  const folder = join(tmpdir(), `peal-${name}-${textTag(text)}`);
+  sharedFolder(folder);
+  const path = join(folder, "Dockerfile");
+  writeShared(path, text);
+  return path;
 };

@@ -1,4 +1,4 @@
-// The static image's nginx (config/static/default.conf) sends HSTS on the
+// The static image's nginx (`images/static-nginx.conf`) sends HSTS on the
 // site's and the docs' answers, as the web app does, once the edge says the
 // reader came over HTTPS. nginx drops a server's add_header lines in a
 // location that has add_header lines of its own, so each such location
@@ -9,7 +9,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const config = readFileSync(
-  path.join(import.meta.dirname, "..", "config", "static", "default.conf"),
+  path.join(import.meta.dirname, "..", "images", "static-nginx.conf"),
   "utf-8"
 );
 

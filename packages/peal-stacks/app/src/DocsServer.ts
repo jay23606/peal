@@ -12,7 +12,7 @@ import { RepositoryImage } from "./RepositoryImage.ts";
 
 /**
  * The docs as a Node server, for the assistant
- * (`packages/peal-docker/docs.Dockerfile`), where a stage serves its docs so.
+ * (`images/docs.ts`), where a stage serves its docs so.
  * The assistant's model is a build argument (`DOCS_ASSISTANT_MODEL`, which
  * the build refuses to go without); its key, `DOCS_ANTHROPIC_API_KEY`, a
  * secret setting read at deploy; the Turnstile keys come from the

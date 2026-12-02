@@ -36,7 +36,7 @@ SQL
 export const emdashKeyOf = (hex: string): string => `emdash_enc_v1_${Buffer.from(hex, "hex").toString("base64url")}`;
 
 /**
- * Peal's own blog (`packages/peal-docker/blog.Dockerfile`): EmDash on
+ * Peal's own blog (`images/blog.ts`): EmDash on
  * Astro's Node server, its database and role on the stack's Postgres
  * (reached on a network the blog and Postgres alone share), its own bucket
  * from the Environment stack, its editors' sessions on a volume. The

@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-
 import { assert, describe, it } from "@effect/vitest";
 import * as Redacted from "effect/Redacted";
 
+import { cloudflaredDockerfile } from "../../app/images/cloudflared.ts";
 import { environmentSettings } from "../src/Settings.ts";
 import {
   sshConnectorCommand,
@@ -42,8 +41,7 @@ describe("SSH's own tunnel's connector", () => {
   });
 
   it("runs the cloudflared release the App stack's connector runs, pinned by digest", () => {
-    const dockerfile = readFileSync(new URL("../../app/images/cloudflared.Dockerfile", import.meta.url), "utf8");
-    assert.include(dockerfile, `FROM ${sshConnectorImage}\n`);
+    assert.include(cloudflaredDockerfile.split("\n"), `FROM ${sshConnectorImage}`);
   });
 
   it("exists where SSH has its own tunnel: both environments", () => {

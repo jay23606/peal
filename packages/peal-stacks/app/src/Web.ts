@@ -23,7 +23,7 @@ export const webParked = (): boolean => {
 };
 
 /**
- * The web app (`packages/peal-docker/web.Dockerfile`), a Next.js server the
+ * The web app (`images/web.ts`), a Next.js server the
  * tunnel's connector reaches beside the Api, on the Api's edge network,
  * forwarding `/api/*` to the Api by its alias. While the package is parked
  * the stage declares nothing for it and says so, rather than failing the

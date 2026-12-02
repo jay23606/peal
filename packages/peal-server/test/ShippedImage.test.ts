@@ -51,7 +51,7 @@ const run = (onServer: string | undefined, settings: Readonly<Record<string, str
       PEAL_SHIP_IMAGE: "peal-sandbox-webimage:0123456789abcdef",
       PEAL_SHIP_TARGET: "peal-sandbox",
       PEAL_SHIP_PLATFORM: "",
-      PEAL_SHIP_DOCKERFILE: "/repo/packages/peal-docker/web.Dockerfile",
+      PEAL_SHIP_DOCKERFILE: "/repo/images/web/Dockerfile",
       PEAL_SHIP_CONTEXT: "/repo/",
       PEAL_SHIP_OPTIONS: "--provenance=false",
       PEAL_SHIP_ARGS: "",
@@ -65,7 +65,7 @@ describe("an image built here for a server's engine", () => {
   it("is built here, then saved and loaded into the server's engine when the server has not that build", () => {
     const calls = run(undefined);
     expect(calls[0]).toBe(
-      "build --provenance=false --tag peal-sandbox-webimage:0123456789abcdef --file /repo/packages/peal-docker/web.Dockerfile /repo/",
+      "build --provenance=false --tag peal-sandbox-webimage:0123456789abcdef --file /repo/images/web/Dockerfile /repo/",
     );
     expect(calls).toContain("save peal-sandbox-webimage:0123456789abcdef");
     expect(calls).toContain("--context peal-sandbox load");
@@ -92,7 +92,7 @@ describe("the build a server's stage runs here", () => {
       DOCS_SITE_URL: "https://docs.example.test",
     });
     expect(build).toBe(
-      "build --platform linux/amd64 --build-context site=/repo/site --provenance=false --build-arg DOCS_SITE_URL --build-arg SITE_URL --tag peal-sandbox-webimage:0123456789abcdef --file /repo/packages/peal-docker/web.Dockerfile /repo/",
+      "build --platform linux/amd64 --build-context site=/repo/site --provenance=false --build-arg DOCS_SITE_URL --build-arg SITE_URL --tag peal-sandbox-webimage:0123456789abcdef --file /repo/images/web/Dockerfile /repo/",
     );
   });
 });
@@ -152,7 +152,7 @@ describe("an image a stage builds", () => {
     "src/Docker/Runtime.ts",
     "src/Docker/ShippedImage.ts",
     "../peal-stacks/app/src/Door.ts",
-    "../peal-stacks/app/src/ConfigImage.ts",
+    "../peal-stacks/app/src/Tunnel.ts",
   ])("is built steadily in %s", (file) => {
     const source = readFileSync(join(new URL("..", import.meta.url).pathname, file), "utf8");
     const images = source.split("Docker.Image(").length - 1;
@@ -208,7 +208,7 @@ describe("what a deploy sends to one server's engine", () => {
           PEAL_SHIP_IMAGE: image,
           PEAL_SHIP_TARGET: "peal-production",
           PEAL_SHIP_PLATFORM: "",
-          PEAL_SHIP_DOCKERFILE: "/repo/packages/peal-docker/blog.Dockerfile",
+          PEAL_SHIP_DOCKERFILE: "/repo/images/blog/Dockerfile",
           PEAL_SHIP_CONTEXT: "/repo/",
           PEAL_SHIP_OPTIONS: "",
           PEAL_SHIP_ARGS: "",

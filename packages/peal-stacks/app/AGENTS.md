@@ -138,12 +138,49 @@ differs from production by its settings record:
   (`Settings.ts`'s record): with its Node server the stack would pass its
   share of the 4 GB server (`peal-server/Docker/Memory`, `stackBudget`).
 
+## Images
+
+- Every image the stack builds is a Dockerfile's text that TypeScript
+  writes, never a Dockerfile in the repository: the web app's, the site's
+  and docs' static files on nginx, the docs' server and the blog's in
+  `images/<name>.ts`, built from the repository's root
+  (`src/RepositoryImage.ts`, tagged by the Git trees of the module and of
+  what it copies); the tunnel's connector in `images/cloudflared.ts`;
+  Postgres's and the server's runtime in
+  `packages/peal-server/src/Docker/images/`, the collector's and the door's
+  beside their services. Each is written to a folder of its own on the
+  deploying machine (`writtenDockerfile`) and built through Alchemy's
+  `Docker.Image` or `ShippedImage`. An image whose Dockerfile copies
+  nothing is tagged by its text (`textTag`), the tag it had as a file, so
+  Postgres's did not move when its Dockerfile became TypeScript.
+- `test/Images.test.ts` checks that every one pins its base, `# syntax=`
+  and `COPY --from` images by digest, uses the Bun in `.bun-version` or
+  CI's Node and copies the patches with the lockfile, and that those built
+  from the repository's sources run as a user without privileges;
+  `test/ImagesWorkspace.test.ts`, that each install copies the manifests
+  Bun needs. Dependabot reads none of them: their pins move by hand.
+- The docs are static files in the `static` image unless
+  `DOCS_ASSISTANT_MODEL` is set: their assistant then needs a server, the
+  `docs` image, and the docs' host name goes to it. The static image never
+  takes that setting. Blume's rate limit counts readers by the first
+  X-Forwarded-For entry, so `images/docs-serve.ts` sets that header to the
+  address the header `AUTH_IP_HEADERS` names carries (`cf-connecting-ip`
+  behind the tunnel, which appends to a reader's own X-Forwarded-For;
+  Caddy replaces it), an IPv6 address cut to its /64 and an IPv4-mapped
+  one read as IPv4 (`readerAddressOf`, `test/DocsServe.test.ts`: the file
+  keeps to `node:` modules, as Node runs it alone in the image), and
+  removes it otherwise. It hands Blume `DOCS_TURNSTILE_SECRET_KEY` as
+  `TURNSTILE_SECRET_KEY`, which the stack cannot pass under that name: the
+  server stops on `TURNSTILE_SECRET_KEY` without `TURNSTILE_SITE_KEY`.
+- The blog's image is Peal's own, which a self-hoster does not run. It
+  reads its database (`PG*`) and bucket (`S3_*`) only when it starts,
+  never at build.
+
 ## The tunnel's connector
 
 On a server's stage the connector runs as the service `Tunnel`, from the
 Environment stack's token alone, and reads its routes from the tunnel's
-configuration at Cloudflare (the Environment stack's `TunnelRoutes`,
-`tunnelIngress: "remote"`). `PEAL_TUNNEL_CONNECTOR=off` at deploy leaves it
+configuration at Cloudflare (the Environment stack's `TunnelRoutes`). `PEAL_TUNNEL_CONNECTOR=off` at deploy leaves it
 out: a stage deployed beside another server that still serves the tunnel,
 or before the Environment stack's routes name this stage's origins. Two
 connectors of one tunnel share its traffic, so never run this one beside

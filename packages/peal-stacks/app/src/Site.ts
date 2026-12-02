@@ -7,7 +7,7 @@ import { RepositoryImage } from "./RepositoryImage.ts";
 
 /**
  * The marketing site and the docs as static files, on unprivileged nginx
- * (`packages/peal-docker/static.Dockerfile`): the site on 8080, the docs on
+ * (`images/static.ts`): the site on 8080, the docs on
  * 8081, reached by the tunnel's connector on the site's edge network. Their
  * settings are build arguments: a change builds a new image. The
  * measurement settings stay unset here, so measurement is off; production

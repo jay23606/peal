@@ -1,5 +1,5 @@
-# Build context for the images in packages/peal-docker, which build from the
-# repository root. Installs happen inside the image, so local dependencies,
+# Build context for the images the App stack builds from the repository
+# root (packages/peal-stacks/app/images). Installs happen inside the image, so local dependencies,
 # caches and state stay out, and so do secrets.
 
 # Version control and CI
@@ -21,12 +21,12 @@
 .nx
 .cache
 **/.venv
-**/.ansible
 .e2e
 .local
 .claude
 
-# Secrets and local data
+# Secrets and local data, Alchemy's state among them
+**/.alchemy
 **/.env*
 **/*.pem
 **/*.key

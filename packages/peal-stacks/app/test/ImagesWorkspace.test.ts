@@ -13,7 +13,9 @@ import path from "node:path";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-const root = path.join(import.meta.dirname, "..", "..", "..");
+import { type RepositoryImageName, repositoryDockerfiles } from "../src/RepositoryImage.ts";
+
+const root = path.join(import.meta.dirname, "..", "..", "..", "..");
 
 const DependenciesSchema = Schema.optional(
   Schema.Record(Schema.String, Schema.String)
@@ -82,8 +84,8 @@ const foldersOf = (names: readonly string[]): string[] => {
   });
 };
 
-const dockerfileOf = (file: string): string =>
-  readFileSync(path.join(import.meta.dirname, "..", file), "utf-8");
+const dockerfileOf = (name: RepositoryImageName): string =>
+  repositoryDockerfiles[name];
 
 const instructionsOf = (dockerfile: string, keyword: string): string[] =>
   dockerfile
@@ -92,12 +94,7 @@ const instructionsOf = (dockerfile: string, keyword: string): string[] =>
     .filter((line) => line.startsWith(`${keyword} `))
     .map((line) => line.slice(keyword.length + 1).trim());
 
-describe.each([
-  "web.Dockerfile",
-  "static.Dockerfile",
-  "docs.Dockerfile",
-  "blog.Dockerfile",
-])("%s", (file) => {
+describe.each(Object.keys(repositoryDockerfiles) as RepositoryImageName[])("the %s image", (file) => {
   const dockerfile = dockerfileOf(file);
 
   const installs = instructionsOf(dockerfile, "RUN").filter((run) =>

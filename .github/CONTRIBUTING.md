@@ -506,14 +506,11 @@ sets `HOSTNAME` to the container id, set `HOSTNAME=0.0.0.0`.
 The server runs as the App stack's Api service and the cluster's runners,
 whose images the stack builds itself
 ([`packages/peal-stacks/app`](../packages/peal-stacks/app/AGENTS.md)).
-The other production images build from the repository root:
-`build-web-image` (Next's standalone server on Node, as the `node` user, on
-port 3001), `build-static-image` (the marketing site and the docs, served by
-nginx on ports 8080 and 8081; pass their build-time variables with
-`--build-arg`), `build-blog-image` (Peal's blog on Node, as the `node` user,
-on port 4324; pass `BLOG_SITE_URL` with `--build-arg`) and
-`build-postgres-image` (Postgres 18 with pgBackRest), each a target of
-`peal-docker`.
+The stack builds the other images too, from Dockerfiles that TypeScript
+writes (its guide's Images): the web app (Next's standalone server on
+Node, on port 3001), the marketing site and the docs (nginx on ports 8080
+and 8081), Peal's blog (Node, on port 4324) and Postgres 18 with
+pgBackRest.
 
 The blog (`packages/peal-blog`, EmDash on Astro) runs against the stack's
 Postgres and SeaweedFS: `bun nx run peal-blog:dev` makes its database and
