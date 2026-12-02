@@ -9,6 +9,8 @@ import * as Layer from "effect/Layer";
 import * as Output from "alchemy/Output";
 import * as Redacted from "effect/Redacted";
 import { ServerHost } from "peal-server/Docker/Engine";
+import { engineMemory } from "peal-server/Docker/EngineMemory";
+import { ServerMemory } from "peal-server/Docker/Memory";
 import { withoutImageSettings } from "peal-server/Docker/ImageSettings";
 import { BackupRepository, ServerPlatform } from "peal-server/Docker/Postgres";
 import { kindOf } from "peal-server/Docker/Settings";
@@ -64,13 +66,23 @@ export default App.make(
     const { stage } = yield* Alchemy.Stack;
     const kind = kindOf(stage);
     // A developer's stage, and a self-hoster's, need neither the Servers nor the Environment stack.
-    if (kind === "local" || kind === "self-host") return yield* app(undefined);
+    // Every process's budget is a share of the memory its engine's host has
+    // (`peal-server/Docker/Memory`), read here once, before the plan.
+    if (kind === "local" || kind === "self-host") {
+      const memory = yield* engineMemory(Effect.succeed(undefined));
+      return yield* app(undefined).pipe(Effect.provideService(ServerMemory, memory));
+    }
     const server = yield* Servers.stage[kind];
+    // The server's engine, where the Servers stack says SSH reaches it
+    // (read from that stack's state now, the plan's values being needed
+    // before the plan: the runners' image carries their heap).
+    const memory = yield* engineMemory(Output.evaluate(server.sshTarget, {}).pipe(Effect.orDie));
     const environment = yield* Environment.stage[kind];
     // The Telemetry stage of the same kind: its datasets and its ingest token.
     const telemetry = yield* Telemetry.stage[kind];
     const { edgeUrl, datasets } = telemetrySettings[kind];
     return yield* app(environment).pipe(
+      Effect.provideService(ServerMemory, memory),
       // The collector sends to the stage's own datasets at Axiom with its
       // token.
       Effect.provideService(AxiomIngest, {
