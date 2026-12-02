@@ -4,8 +4,9 @@
 // (GET /api/me/export), the privacy policy's retention table (peal-site)
 // and the docs' retention figures (peal-docs) are all written from it, and
 // tests compare each period with the rule that enforces it
-// (packages/peal-server/test/workspace/api/data-processing.test.ts,
-// packages/peal-docker/test/compose.test.ts), so none can drift.
+// (packages/peal-server/test/BackupRetention.test.ts), or the rule reads it from here
+// (the Telemetry stack's datasets, packages/peal-stacks/telemetry/src/Settings.ts),
+// so none can drift.
 //
 // It describes the software. What depends on who runs it (the controller,
 // its sub-processors, its supervisory authority) is the operator's to
@@ -91,11 +92,10 @@ export type ProcessingText = Readonly<Record<ProcessingLocale, string>>;
  *   staff delete older ones, as nothing in the server can; and
  *   `supportCookie`, the cookie that names a visitor's conversation, which
  *   peal-ui's launcher sets Crisp to keep that long (`lib/support/crisp`);
- * - `serverLogs`, `traces`, `metrics`, `backups`: the production stack
- *   (`packages/peal-docker`: Loki, Tempo, Prometheus, and pgBackRest's
- *   four weekly full backups, which hold deleted data 5 weeks at most),
- *   and Axiom's datasets (`packages/peal-stacks/telemetry`, which keep
- *   30 days at most on its free plan).
+ * - `serverLogs`, `traces`, `metrics`: Axiom's datasets
+ *   (`packages/peal-stacks/telemetry`); `backups`: pgBackRest's four
+ *   weekly full backups (`peal-server/src/Docker/Postgres.ts`), which hold
+ *   deleted data 5 weeks at most.
  */
 export const retentionPeriods = {
   activityLog: { days: 90 },
