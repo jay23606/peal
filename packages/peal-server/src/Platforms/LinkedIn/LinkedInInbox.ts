@@ -29,9 +29,10 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // (`Google/Quota.ts`, `platforms.quota_days`), which every runner of a
 // cluster shares, never in a process's memory. A member's
 // profile has no comments Peal may read. From the old server's
-// `linkedin-engagement.ts`. Both calls are over `PlatformHttp`
-// (`LinkedInRest.ts`): the SDK's comment list takes no `start` or `count`,
-// and it cannot write a comment's URN in a path.
+// `linkedin-engagement.ts`. A post's comments are listed through the
+// SDK; the comments under a comment and a reply are over `PlatformHttp`
+// (`LinkedInRest.ts`) until distilled#2042, since the SDK cannot write a
+// comment's URN in a path yet.
 
 /** The ledger's buckets for LinkedIn's comment calls: the app's day, and each member's. */
 export const linkedinCommentBuckets = { app: "linkedin.comments.app", member: "linkedin.comments.member" } as const;
@@ -169,7 +170,7 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         const page = secret.account?.id ?? "";
         const thread = threadOf(platformCommentId);
         if (!isOrganization(page) || thread === null) return yield* new InboxRefused({ reason: "refused" });
-        // A comment under a comment: written over `PlatformHttp`, since the SDK cannot put its URN in a path.
+        // A comment under a comment: written over `PlatformHttp` until distilled#2042 escapes its URN in the SDK's path.
         const answer = yield* rest
           .commentUnder(secret.accessToken, platformCommentId, {
             actor: page,

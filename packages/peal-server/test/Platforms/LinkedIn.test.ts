@@ -296,6 +296,32 @@ describe("LinkedIn", () => {
     }),
   );
 
+  it.effect("reads a ugcPost's statistics, asked as a ugcPost; a URN of neither kind is missing", () =>
+    Effect.gen(function* () {
+      const { linkedin, metrics, page } = yield* setUp();
+      const urn = linkedin.ugcPostBy(linkedin.page, "a synthetic ugcPost");
+      const read = { socialAccountId, secret: page.secret, scopes: page.scopes };
+      assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: urn }), {
+        _tag: "Counted",
+        metrics: { likes: 9, comments: 2, shares: 1, quotes: null, impressions: 300, clicks: 4, reach: 250, saves: null },
+      });
+      assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "urn:li:activity:1" }), { _tag: "Missing" });
+    }),
+  );
+
+  it.effect("the inbox reads every page of a post's comments, a hundred at a time", () =>
+    Effect.gen(function* () {
+      const { linkedin, adapter, inbox, page } = yield* setUp();
+      const live = yield* adapter.publish(yield* callOf(page.secret, "key-paged", { media: [] }));
+      if (live._tag !== "Live") return assert.fail("live");
+      for (let index = 0; index < 150; index += 1) linkedin.commentFrom(live.platformPostId, "urn:li:person:someone", `synthetic comment ${index}`);
+      const read = yield* inbox.comments.read({ secret: page.secret, platformPostId: live.platformPostId });
+      if (read._tag !== "Read") return assert.fail(read._tag);
+      assert.isTrue(read.complete);
+      assert.strictEqual(new Set(read.comments.map((each) => each.platformCommentId)).size, 150);
+    }),
+  );
+
   it.effect("the inbox reads a page's comments and their answers, replies as the page, finds a lost reply, and keeps to the day's calls", () =>
     Effect.gen(function* () {
       const { linkedin, http, adapter, inbox, page } = yield* setUp();

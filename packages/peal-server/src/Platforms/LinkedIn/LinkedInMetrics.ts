@@ -15,8 +15,7 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // followers (`networkSizes`). Both need `rw_organization_admin` and the
 // member's ADMINISTRATOR role. A member's profile has no statistics an app
 // like Peal's may read: unsupported. From the old server's
-// `linkedin-metrics.ts`. The SDK's finder lists shares only: a ugcPost's
-// statistics are read over `PlatformHttp` (`LinkedInRest.ts`).
+// `linkedin-metrics.ts`.
 
 const statisticsScope = "rw_organization_admin";
 const share = /^urn:li:share:\d+$/u;
@@ -78,14 +77,14 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const page = yield* pageOf(call);
         const urn = call.platformPostId;
-        const token = call.secret.accessToken;
-        const read = share.test(urn)
-          ? findOrganizationalEntityShareStatisticsByOrganizationalEntity({ organizationalEntity: page, shares: [urn] }).pipe(rest.sdk(token))
-          : ugcPost.test(urn)
-            ? rest.ugcPostStatistics(token, page, urn)
-            : null;
-        if (read === null) return { _tag: "Missing" } satisfies PostFound;
-        const found = yield* read.pipe(Effect.flatMap(decoded(Statistics)), Effect.mapError(refused));
+        // A share is asked in `shares`, a ugcPost in `ugcPosts`.
+        const posts = share.test(urn) ? { shares: [urn] } : ugcPost.test(urn) ? { ugcPosts: [urn] } : null;
+        if (posts === null) return { _tag: "Missing" } satisfies PostFound;
+        const found = yield* findOrganizationalEntityShareStatisticsByOrganizationalEntity({ organizationalEntity: page, ...posts }).pipe(
+          rest.sdk(call.secret.accessToken),
+          Effect.flatMap(decoded(Statistics)),
+          Effect.mapError(refused),
+        );
         const element = (found.elements ?? []).find((each) => (each.share ?? each.ugcPost) === urn);
         // "Shares that are not returned can be assumed to have counts of 0 for all statistics."
         const statistics = element?.totalShareStatistics ?? {};

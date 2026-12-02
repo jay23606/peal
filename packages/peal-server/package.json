@@ -30,7 +30,7 @@
     "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz",
     "@distilled.cloud/discord": "https://pkg.distilled.cloud/@distilled.cloud/discord/4a00df6",
     "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/4a00df6",
-    "@distilled.cloud/linkedin": "https://pkg.distilled.cloud/@distilled.cloud/linkedin/-/6a87bf99dad6c0a3e65207e352f9c562ecc60f65e06a660ebe5a868824b9ba41.tgz",
+    "@distilled.cloud/linkedin": "https://pkg.distilled.cloud/@distilled.cloud/linkedin/pr:2044:63c910c",
     "@distilled.cloud/meta-business": "https://pkg.distilled.cloud/@distilled.cloud/meta-business/4a00df6",
     "@distilled.cloud/meta-threads": "https://pkg.distilled.cloud/@distilled.cloud/meta-threads/4a00df6",
     "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/4a00df6",

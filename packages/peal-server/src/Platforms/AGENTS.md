@@ -122,7 +122,9 @@ ported; this guide is how to port the others onto the same pattern.
   (`Bluesky/Xrpc.ts`, `Bluesky/BlueskyAdapter.ts`). The SDK goes in
   `package.json` pinned to the commit the other distilled packages are on,
   or by its content (`…/-/<sha256>.tgz`) when that commit has no build of
-  it yet (`linkedin`); `scripts/upstream-builds.ts` then moves it with them.
+  it yet, or to an open pull request's build (`…/pr:<number>:<commit>`)
+  for a fix Peal needs before it merges (`linkedin`);
+  `scripts/upstream-builds.ts` then moves it with them.
 - One way to call an SDK: `withSdk` from `SdkHttp.ts`, piped onto every
   SDK call. It gives the SDK the guarded client (`SdkHttp`), its
   `Credentials` with the value you pass, its `Retry` set to none, core's
@@ -425,10 +427,11 @@ header); Discord `discord` (webhook calls carry no files); Telegram
 replies, insights, long-lived token exchange and refresh); LinkedIn
 `linkedin` (posts, the Images, Videos and Documents uploads, comments,
 organizations and their ACLs, share statistics, network sizes, OpenID's
-userinfo and the OAuth token endpoint, in Rest.li 2.0; its comment list
-takes no `start` or `count`, its statistics finder no `ugcPosts`, and a
-comment's URN in a path keeps its parentheses, so those calls stay over
-`PlatformHttp`). None for TikTok, Pinterest, Snapchat or the sites: those
+userinfo and the OAuth token endpoint, in Rest.li 2.0, pinned to the
+build of distilled#2044 for the comment list's `start` and `count` and
+the statistics finder's `ugcPosts`; a comment's URN in a path keeps its
+parentheses until distilled#2042, so the comments under a comment and a
+reply under one stay over `PlatformHttp`). None for TikTok, Pinterest, Snapchat or the sites: those
 stay hand-written over `PlatformHttp`.
 
 The websites (WordPress, DEV, Hashnode, WordPress.com) are the blogs

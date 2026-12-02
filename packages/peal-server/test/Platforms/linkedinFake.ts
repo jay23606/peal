@@ -7,8 +7,8 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 // page's entity; the Images, Videos (parts with ETags) and Documents
 // uploads, processed before a post shows them; posts made with their URN
 // in `x-restli-id`, listed by the `author` finder, partly updated and
-// deleted; comments and their nested comments; the share statistics and
-// the page's followers. Every call names `Linkedin-Version`. Errors are
+// deleted; comments and their nested comments, paged; a share's and a
+// ugcPost's statistics, and the page's followers. Every call names `Linkedin-Version`. Errors are
 // LinkedIn's JSON, which repeats the status. Synthetic data only.
 
 export interface FakeLinkedInPost {
@@ -187,6 +187,8 @@ export const fakeLinkedIn = (
     }
     const social = /^\/rest\/socialActions\/(.+)\/comments$/u.exec(path);
     if (social !== null) {
+      // Rest.li reads parentheses left as they are in a path key as a compound key: a comment's URN escapes them.
+      if (/[()]/u.test(social[1] ?? "")) return error(400, "ILLEGAL_ARGUMENT");
       const on = decodedUrn(social[1] ?? "");
       if (method === "POST") {
         const body = request.json as { actor: string; object: string; parentComment?: string; message: { text: string } };
@@ -204,12 +206,15 @@ export const fakeLinkedIn = (
         return { status: 201, headers: { "x-restli-id": String(nextComment) }, body: { commentUrn: comment.urn } };
       }
       if (!posts.some((post) => post.urn === on) && !comments.some((comment) => comment.urn === on)) return error(404, "NOT_FOUND");
-      const start = Number(request.query.get("start") ?? "0");
+      // A collection pages with `start` and `count` (LinkedIn's pagination guide; ten a page without them): asked for both.
+      const start = Number(request.query.get("start") ?? "NaN");
+      const count = Number(request.query.get("count") ?? "NaN");
+      if (!Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 1 || count > 100) return error(400, "ILLEGAL_ARGUMENT");
       const under = comments.filter((comment) => comment.on === on);
       return {
         status: 200,
         body: {
-          elements: under.slice(start, start + 100).map((comment) => ({
+          elements: under.slice(start, start + count).map((comment) => ({
             actor: comment.actor,
             commentUrn: comment.urn,
             created: { time: comment.time },
@@ -217,21 +222,36 @@ export const fakeLinkedIn = (
             ...(comment.parent === null ? {} : { parentComment: comment.parent }),
             commentsSummary: { aggregatedTotalComments: comments.filter((each) => each.on === comment.urn).length },
           })),
-          paging: { start, count: 100, total: under.length },
+          paging: { start, count, total: under.length },
         },
       };
     }
     if (method === "GET" && path === "/rest/organizationalEntityShareStatistics") {
-      // Rest.li 2.0: the page's URN, and the posts as a list of URNs (`shares=List(urn%3Ali%3Ashare%3A1)`).
-      const listed = /^List\((?<urns>[^()]*)\)$/u.exec(request.query.get("shares") ?? request.query.get("ugcPosts") ?? "")?.groups?.["urns"];
-      if (request.query.get("q") !== "organizationalEntity" || request.query.get("organizationalEntity") !== page || listed === undefined) {
+      // Rest.li 2.0: the page's URN, and the posts as lists of URNs, shares in `shares`
+      // (`shares=List(urn%3Ali%3Ashare%3A1)`) and ugcPosts in `ugcPosts`, as the share statistics page lists them.
+      const urnsIn = (name: string, kind: string) => {
+        const given = request.query.get(name);
+        if (given === null) return [];
+        const urns = /^List\((?<urns>[^()]*)\)$/u.exec(given)?.groups?.["urns"]?.split(",");
+        return urns !== undefined && urns.every((urn) => urn.startsWith(`urn:li:${kind}:`)) ? urns : null;
+      };
+      const shares = urnsIn("shares", "share");
+      const ugcPosts = urnsIn("ugcPosts", "ugcPost");
+      if (
+        request.query.get("q") !== "organizationalEntity" ||
+        request.query.get("organizationalEntity") !== page ||
+        shares === null ||
+        ugcPosts === null ||
+        shares.length + ugcPosts.length === 0
+      ) {
         return error(400, "ILLEGAL_ARGUMENT");
       }
+      const listed = [...shares, ...ugcPosts].filter((urn) => posts.some((post) => post.urn === urn));
       return {
         status: 200,
         body: {
-          elements: posts.slice(0, 1).map((post) => ({
-            share: post.urn,
+          elements: listed.map((urn) => ({
+            [urn.startsWith("urn:li:share:") ? "share" : "ugcPost"]: urn,
             organizationalEntity: page,
             totalShareStatistics: { clickCount: 4, commentCount: 2, impressionCount: 300, likeCount: 9, shareCount: 1, uniqueImpressionsCount: 250, engagement: 0.05 },
           })),
@@ -262,6 +282,13 @@ export const fakeLinkedIn = (
       const comment: FakeLinkedInComment = { urn: `urn:li:comment:(urn:li:activity:${on.split(":").at(-1)},${nextComment})`, on, actor, text, time: Date.now(), parent: null };
       comments.push(comment);
       return comment;
+    },
+    /** A page's post made as a ugcPost (LinkedIn's older API, or a post made on LinkedIn itself): its URN. */
+    ugcPostBy: (author: string, text: string) => {
+      nextPost += 1;
+      const urn = `urn:li:ugcPost:${nextPost}`;
+      posts.push({ urn, body: { author, commentary: text }, createdAt: Date.now() });
+      return urn;
     },
     processFor: (polls: number) => {
       videoPolls = polls;

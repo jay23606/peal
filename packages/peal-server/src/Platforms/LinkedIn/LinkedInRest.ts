@@ -1,4 +1,5 @@
 import { check, Credentials } from "@distilled.cloud/linkedin/Credentials";
+import { listSocialActionComments } from "@distilled.cloud/linkedin/linkedin";
 import type { LinkedInOpContext } from "@distilled.cloud/linkedin/Protocol";
 import { Retry } from "@distilled.cloud/linkedin/Retry";
 import * as Duration from "effect/Duration";
@@ -26,12 +27,11 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 //
 // Over `PlatformHttp` still: the bytes sent to the upload addresses
 // LinkedIn gives (presigned storage, not the API), and the calls the SDK
-// cannot make yet. Its `listSocialActionComments` takes no `start` or
-// `count` (LinkedIn then answers ten comments a page), its share
-// statistics finder no `ugcPosts`, and core writes a path key with
-// `encodeURIComponent`, which leaves a comment URN's parentheses as they
-// are, where Rest.li reads them as a compound key: a comment list, a
-// comment under a comment, and a ugcPost's statistics are written here.
+// cannot make yet. Core writes a path key with `encodeURIComponent`,
+// which leaves a comment URN's parentheses as they are, where Rest.li
+// reads them as a compound key: the comments under a comment, and a
+// comment under a comment, are written here until distilled#2042 escapes
+// them.
 
 /** A URN as Rest.li 2.0 takes one in a path or a query: every reserved character escaped, parentheses included. */
 export const encodedUrn = (urn: string): string => encodeURIComponent(urn).replaceAll("(", "%28").replaceAll(")", "%29");
@@ -178,42 +178,50 @@ export const linkedinRest = (http: PlatformHttp["Service"], settings: LinkedInSe
         answer.status >= 200 && answer.status < 300 ? Effect.succeed(answer) : Effect.fail<Failed>(answeredOf(answer, Date.now())),
       ),
     );
+  /**
+   * One SDK call: with the account's token (none for the token endpoint,
+   * which takes the app's credentials in its form), the pinned version,
+   * the settings' origins, failing with how it failed.
+   */
+  const sdk =
+    (accessToken: string | null, limits: Partial<Limits> = {}) =>
+    <A, E extends { readonly _tag: string }>(call: Effect.Effect<A, E, LinkedInOpContext>): Effect.Effect<A, Failed> =>
+      Effect.gen(function* () {
+        // The version is checked as the settings are read: a config `check` refuses is a bug here.
+        const config = yield* check({
+          ...(accessToken === null ? {} : { accessToken: Redacted.make(accessToken) }),
+          apiVersion: settings.version,
+          apiBaseUrl: settings.api.origin,
+          oauthBaseUrl: settings.oauth.origin,
+        }).pipe(Effect.orDie);
+        return yield* call.pipe(
+          withSdk({ credentials: Credentials, retry: Retry }, config),
+          withLimits(limits),
+          Effect.mapError(sdkFailureOf),
+          Effect.provideService(PlatformHttp, http),
+        );
+      });
   return {
+    sdk,
     /**
-     * One SDK call: with the account's token (none for the token endpoint,
-     * which takes the app's credentials in its form), the pinned version,
-     * the settings' origins, failing with how it failed.
+     * A page of the comments under a post or a comment. A post's through
+     * the SDK; a comment's over `PlatformHttp`, since the SDK leaves the
+     * parentheses of its URN in the path (distilled#2042).
      */
-    sdk:
-      (accessToken: string | null, limits: Partial<Limits> = {}) =>
-      <A, E extends { readonly _tag: string }>(call: Effect.Effect<A, E, LinkedInOpContext>): Effect.Effect<A, Failed> =>
-        Effect.gen(function* () {
-          // The version is checked as the settings are read: a config `check` refuses is a bug here.
-          const config = yield* check({
-            ...(accessToken === null ? {} : { accessToken: Redacted.make(accessToken) }),
-            apiVersion: settings.version,
-            apiBaseUrl: settings.api.origin,
-            oauthBaseUrl: settings.oauth.origin,
-          }).pipe(Effect.orDie);
-          return yield* call.pipe(
-            withSdk({ credentials: Credentials, retry: Retry }, config),
-            withLimits(limits),
-            Effect.mapError(sdkFailureOf),
-            Effect.provideService(PlatformHttp, http),
-          );
-        }),
-    /** A page of the comments under a post or a comment (the SDK takes no `start` or `count`, nor a comment's URN). */
     comments: (accessToken: string, on: string, start: number, count: number): Effect.Effect<CommentsPage, Failed> =>
-      failedOf(
-        http.send({
-          url: new URL(`/rest/socialActions/${encodedUrn(on)}/comments?start=${start}&count=${count}`, settings.api),
-          method: "GET",
-          headers: headers(accessToken),
-          body: null,
-          maxBytes: 2 * 1024 * 1024,
-        }),
-      ).pipe(Effect.flatMap((answer) => Option.match(bodyOf(answer), { onNone: () => Effect.fail<Failed>({ _tag: "Unreadable" }), onSome: decoded(CommentsPage) }))),
-    /** A comment under a comment, whose URN the SDK cannot write in its path: the answer as it came. */
+      (on.startsWith("urn:li:comment:")
+        ? failedOf(
+            http.send({
+              url: new URL(`/rest/socialActions/${encodedUrn(on)}/comments?start=${start}&count=${count}`, settings.api),
+              method: "GET",
+              headers: headers(accessToken),
+              body: null,
+              maxBytes: 2 * 1024 * 1024,
+            }),
+          ).pipe(Effect.flatMap((answer) => Option.match(bodyOf(answer), { onNone: () => Effect.fail<Failed>({ _tag: "Unreadable" }), onSome: Effect.succeed })))
+        : listSocialActionComments({ socialActionId: on, start, count }).pipe(sdk(accessToken, { maxBytes: 2 * 1024 * 1024 }))
+      ).pipe(Effect.flatMap(decoded(CommentsPage))),
+    /** A comment under a comment, whose URN the SDK cannot write in its path yet (distilled#2042): the answer as it came. */
     commentUnder: (accessToken: string, comment: string, body: unknown): Effect.Effect<PlatformAnswer, NoAnswer> => {
       const sent = json(body);
       return http.send({
@@ -223,19 +231,6 @@ export const linkedinRest = (http: PlatformHttp["Service"], settings: LinkedInSe
         body: sent.body,
       });
     },
-    /** A ugcPost's lifetime statistics (the SDK's finder lists shares only): the answer's body. */
-    ugcPostStatistics: (accessToken: string, page: string, urn: string): Effect.Effect<unknown, Failed> =>
-      failedOf(
-        http.send({
-          url: new URL(
-            `/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=${encodedUrn(page)}&ugcPosts=List(${encodedUrn(urn)})`,
-            settings.api,
-          ),
-          method: "GET",
-          headers: headers(accessToken),
-          body: null,
-        }),
-      ).pipe(Effect.flatMap((answer) => Option.match(bodyOf(answer), { onNone: () => Effect.fail<Failed>({ _tag: "Unreadable" }), onSome: Effect.succeed }))),
     /** Bytes to an upload address LinkedIn gave: with the token to its own hosts only. */
     put: (accessToken: string | null, url: URL, body: Uint8Array) =>
       http.send({
