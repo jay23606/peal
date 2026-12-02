@@ -51,19 +51,20 @@ owner deletes it; nothing may ever apply it again.
   holds the secrets below in clear, encrypted at rest by the store.
 - **Secrets.** `PEAL_OWNER_EMAIL`, `PEAL_UPTIME_IPV4` and
   `PEAL_UPTIME_IPV6` live in the owner's Proton Pass vault (item `Account
-  stack · peal`), and reach a deploy through `peal.pass.env`'s references,
-  which `pass-cli run` resolves into alchemy's environment alone: never a
-  file in the repository. `plan --detailed` prints them: filter its output
+  stack · peal`), and reach a deploy through Varlock: `.env.schema`
+  declares them and `.env.peal` holds their references, which its Proton
+  Pass plugin resolves through the operator's `pass-cli` (`pass-cli login`
+  first) into alchemy's environment alone: never a file in the
+  repository. `varlock run` refuses to start when one does not resolve. `plan --detailed` prints them: filter its output
   before keeping it.
-- **Commands**, from this folder, each through `pass-cli run --env-file
-  peal.pass.env --` and with `--profile peal`: `bunx alchemy plan --stage
-  peal`, then `bunx alchemy deploy --stage peal` once the plan holds what
-  you meant, then `bunx alchemy drift --stage peal`, which exits 0 when
-  Cloudflare matches the state:
+- **Commands**, from this folder, each through `ALCHEMY_STAGE=peal bunx
+  varlock run --inject vars --` and with `--profile peal`: `alchemy plan`,
+  then `alchemy deploy` once the plan holds what you meant, then `alchemy
+  drift`, which exits 0 when Cloudflare matches the state:
 
   ```sh
   cd packages/peal-stacks/account
-  pass-cli run --env-file peal.pass.env -- bunx alchemy plan --stage peal --profile peal
+  ALCHEMY_STAGE=peal bunx varlock run --inject vars -- alchemy plan --profile peal
   ```
 
 ### Adopting what exists

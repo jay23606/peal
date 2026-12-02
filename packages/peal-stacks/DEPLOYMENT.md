@@ -24,8 +24,8 @@ guards SSH, the admin and the whole sandbox (the Environment stack).
 
 Secrets a stack makes stay in its encrypted state, with a copy in the
 owner's Proton Pass vault where losing the state would lose data;
-credentials outside services issue come from Proton Pass through each
-stack's `*.pass.env` ([`AGENTS.md`](AGENTS.md)).
+credentials outside services issue come from Proton Pass through Varlock,
+from each stack's `.env.<stage>` of references ([`AGENTS.md`](AGENTS.md)).
 
 ## Releases
 
