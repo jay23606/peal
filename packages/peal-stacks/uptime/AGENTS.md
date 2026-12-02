@@ -53,7 +53,7 @@ settings and that stack follow.
   deleted its token.
 - The alerting credentials, secret settings read at deploy from the
   operator's environment, each optional, given from Proton Pass by
-  `peal.pass.env` ("Deploying"):
+  Varlock (`.env.schema`, `.env.peal`; "Deploying"):
   - `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`: alerting on. Without this
     pair the monitor checks and shows, and alerts no one;
   - `SANDBOX_TELEGRAM_BOT_TOKEN` and `SANDBOX_TELEGRAM_CHAT_ID`: the
@@ -74,14 +74,18 @@ settings and that stack follow.
 
 ```sh
 cd packages/peal-stacks/uptime
-pass-cli run --env-file peal.pass.env -- alchemy plan --stage peal --profile peal
-pass-cli run --env-file peal.pass.env -- alchemy deploy --stage peal --profile peal
+ALCHEMY_STAGE=peal bunx varlock run --inject vars -- alchemy plan --profile peal
+ALCHEMY_STAGE=peal bunx varlock run --inject vars -- alchemy deploy --profile peal
 ```
 
-`pass-cli run` resolves `peal.pass.env`'s references (the alerting
-credentials above) into alchemy's environment alone, and masks any value
-it sees in alchemy's output. A plan without them shows the monitor's
+Varlock resolves `.env.peal`'s references (the alerting credentials
+above) through the operator's `pass-cli` (`pass-cli login` first) into
+alchemy's environment alone, and refuses to start when one does not
+resolve; `--inject vars` keeps its blob of every value out of the
+processes alchemy starts. A plan without them shows the monitor's
 configuration losing its alerts: always plan through it.
+`ALCHEMY_STAGE=peal bunx varlock load --agent` shows what the stage
+resolves, redacted.
 
 After the Servers stack's `sandbox` stage and the Environment stack's
 `sandbox` stage. The data volumes (the monitor's history, Caddy's
