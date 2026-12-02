@@ -14,6 +14,7 @@ import { postgresDockerfile } from "./images/postgres.ts";
 import { Engine, Swarm } from "./Engine.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 import type { BackupBucket } from "./Backups.ts";
+import { MemoryBudget, postgresMemoryArguments } from "./Memory.ts";
 import { Settings } from "./Settings.ts";
 
 /** The role and the database Peal's processes use. */
@@ -197,6 +198,7 @@ export const Postgres = Effect.gen(function* () {
   // The socket's folder, shared with the backups' scheduler, which reaches
   // Postgres there as pgBackRest does (a backup needs the data folder too).
   const socket = yield* Docker.Volume("PostgresSocket", engine);
+  const budget = yield* MemoryBudget;
   const service = yield* Docker.Service("Postgres", {
     context: swarm,
     image: image.imageRef,
@@ -204,8 +206,9 @@ export const Postgres = Effect.gen(function* () {
     // Archiving on, a segment at least every 5 minutes, which bounds what a
     // restore can lose. The command is pgBackRest's, set by the scheduler
     // with ALTER SYSTEM (`Backups.ts`): a swarm service's arguments are
-    // joined with spaces on an update, which the command has.
-    command: ["postgres", "-c", "archive_mode=on", "-c", "archive_timeout=300"],
+    // joined with spaces on an update, which the command has. Its buffers
+    // and work memory are its share of the server (`Memory.ts`).
+    command: ["postgres", "-c", "archive_mode=on", "-c", "archive_timeout=300", ...postgresMemoryArguments(budget)],
     environment: { POSTGRES_USER: user, POSTGRES_DB: database, POSTGRES_PASSWORD: password, ...backups.environment },
     // Postgres 18 keeps PGDATA in a versioned folder below this one.
     volumes: [

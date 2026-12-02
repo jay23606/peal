@@ -7,7 +7,7 @@ import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import { collectorConfig } from "../src/Docker/CollectorConfig.ts";
 import { clientAddressHeader, doorCaddyfile, doorPorts } from "../src/Docker/Door.ts";
-import { memoryBudget, nodeHeapMiB, nodeMemoryOptions, stackBudget } from "../src/Docker/Memory.ts";
+import { budgetOf, memoryShares, nodeHeapMiB, nodeMemoryOptions } from "../src/Docker/Memory.ts";
 import { boundSettingNames, optionalSettings } from "../src/Docker/RunnerSettings.ts";
 import { runnerDockerfile } from "../src/Docker/Runtime.ts";
 import { serverEnvironment, settingsOf } from "../src/Docker/Settings.ts";
@@ -127,25 +127,28 @@ describe("the operators' door", () => {
 });
 
 describe("each process's share of the server's memory", () => {
+  const sandbox = budgetOf(settingsOf("sandbox"), 4096);
+
   it("leaves a quarter of a 4 GB server to the system and the uptime monitor beside the stack", () => {
-    expect(stackBudget()).toBeLessThanOrEqual(3072);
+    expect(sandbox.stack).toBeLessThanOrEqual(3072);
   });
 
   it("budgets no telemetry store: the records go to Axiom, or to the operator's endpoint", () => {
-    for (const store of ["tempo", "loki", "prometheus", "grafana"]) expect(memoryBudget).not.toHaveProperty(store);
+    for (const store of ["tempo", "loki", "prometheus", "grafana"]) expect(memoryShares).not.toHaveProperty(store);
   });
 
   it("bounds Node's heap on the Api and in the runners' image", () => {
-    expect(nodeHeapMiB("runner")).toBeLessThan(memoryBudget.runner);
-    expect(runnerDockerfile()).toContain(`ENV NODE_OPTIONS=${nodeMemoryOptions("runner")}`);
-    expect(readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8")).toContain('NODE_OPTIONS: nodeMemoryOptions("api")');
+    expect(nodeHeapMiB(sandbox, "runner")).toBeLessThan(sandbox.processes.runner);
+    expect(runnerDockerfile(sandbox)).toContain(`ENV NODE_OPTIONS=${nodeMemoryOptions(sandbox, "runner")}`);
+    expect(readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8")).toContain('NODE_OPTIONS: nodeMemoryOptions(budget, "api")');
   });
 
-  it("bounds the collector by size, not by a share of the whole server", () => {
+  it("bounds the collector by its budget's size, not by a share of the whole server", () => {
     const operator = { endpoint: "https://otlp.example.test", headers: [] };
-    const { processors } = collectorConfig({ telemetry: "production", stage: "sandbox", axiom: undefined, operator });
-    expect(processors.memory_limiter).toStrictEqual({ check_interval: "1s", limit_mib: 150, spike_limit_mib: 40 });
-    expect(150).toBeLessThan(memoryBudget.collector);
+    const memoryMiB = sandbox.processes.collector;
+    const { processors } = collectorConfig({ telemetry: "production", memoryMiB, stage: "sandbox", axiom: undefined, operator });
+    expect(processors.memory_limiter.limit_mib).toBeLessThan(memoryMiB);
+    expect(processors.memory_limiter.spike_limit_mib).toBeLessThan(processors.memory_limiter.limit_mib);
   });
 });
 
