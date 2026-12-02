@@ -1,18 +1,34 @@
+import {
+  createAccessToken,
+  createPost,
+  createSocialActionComment,
+  deletePost,
+  finalizeUploadVideo,
+  findOrganizationAclsByRoleAssignee,
+  findPostsByAuthor,
+  getDocument,
+  getOrganization,
+  getUserinfo,
+  getVideo,
+  initializeUploadDocument,
+  initializeUploadImage,
+  initializeUploadVideo,
+  updatePost,
+} from "@distilled.cloud/linkedin/linkedin";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { LinkedInOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { ownRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
 import type { Login } from "peal-domain-social-accounts/Platform";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type { CallRefusal, Grant, Outcome, PlatformAdapter, PublishCall, Reached, Renewed, ReplyCall } from "../Adapter.ts";
-import { bodyAs, form, readAs, unanswered, unknownOutcome } from "../Exchange.ts";
+import { unanswered, unknownOutcome } from "../Exchange.ts";
 import { CallNotes } from "../CallNotes.ts";
 import { MediaFiles, streamOf } from "../MediaFiles.ts";
-import { clientErrors, type OAuthClient, scopesOf, TokenAnswer, TokenError } from "../OAuthCode.ts";
+import { clientErrors, type OAuthClient, scopesOf, type TokenAnswer, TokenError } from "../OAuthCode.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
@@ -20,14 +36,20 @@ import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
 import {
+  type Answered,
+  answeredOf,
   authorUrnOf,
-  encodedUrn,
+  decoded,
   errorOf,
+  type Failed,
+  failedRefusal,
   isLinkedInError,
   isOrganization,
   linkedinRest,
   postUrn,
   refusalOf,
+  reveal,
+  TokenText,
   uploadUrlOf,
 } from "./LinkedInRest.ts";
 import type { LinkedInSettings } from "./LinkedInSettings.ts";
@@ -50,10 +72,14 @@ import { littleTextOf } from "./LittleText.ts";
 // `linkedin-documents.ts`, `linkedin-confirmation.ts`,
 // `linkedin-first-comment.ts` and `linkedin-refusal.ts`.
 //
+// Every call is the SDK's (`@distilled.cloud/linkedin`, `LinkedInRest.ts`),
+// the token endpoint's included, but for the bytes sent to the upload
+// addresses LinkedIn gives and the comment list `findReply` reads.
+//
 // Uploads: images through the Images API, videos through the Videos API in
 // the parts it asks for (their ETags finalize it), PDFs through the
 // Documents API; a video or document is processed before a post can show
-// it. The post is one `POST /rest/posts`, its URN in `x-restli-id`.
+// it. The post is one `createPost`, its URN in `x-restli-id`.
 // LinkedIn has no idempotency key; a member's token cannot read posts back
 // (`r_member_social` is closed), so a member's lost post stays unknown; a
 // page's is looked for among the page's newest.
@@ -88,6 +114,14 @@ const recentPosts = 10;
 
 const organizationUrn = /^urn:li:organization:(?<id>\d+)$/u;
 
+/** The token endpoint's answer, as the SDK gives it (its tokens `Redacted`). */
+const Token = Schema.Struct({
+  access_token: TokenText,
+  refresh_token: Schema.optional(TokenText),
+  expires_in: Schema.optional(Schema.Number),
+  scope: Schema.optional(Schema.String),
+});
+
 const UserInfo = Schema.Struct({
   sub: Schema.NonEmptyString,
   name: Schema.optional(Schema.String),
@@ -117,7 +151,7 @@ const UploadInstruction = Schema.Struct({ firstByte: Schema.Int, lastByte: Schem
 const VideoUpload = Schema.Struct({
   value: Schema.Struct({
     video: Schema.NonEmptyString,
-    uploadToken: Schema.String,
+    uploadToken: TokenText,
     uploadInstructions: Schema.NonEmptyArray(UploadInstruction),
   }),
 });
@@ -134,18 +168,6 @@ const RecentPosts = Schema.Struct({
     ),
   ),
 });
-const Comments = Schema.Struct({
-  elements: Schema.Array(
-    Schema.Struct({
-      actor: Schema.optional(Schema.String),
-      commentUrn: Schema.optional(Schema.String),
-      id: Schema.optional(Schema.String),
-      created: Schema.optional(Schema.Struct({ time: Schema.optional(Schema.Number) })),
-      message: Schema.optional(Schema.Struct({ text: Schema.optional(Schema.String) })),
-    }),
-  ),
-});
-const Made = Schema.Struct({ commentUrn: Schema.optional(Schema.String) });
 
 type UploadInstruction = typeof UploadInstruction.Type;
 
@@ -204,6 +226,18 @@ const partsOf = (instructions: ReadonlyArray<UploadInstruction>, byteSize: numbe
   return contiguous && sorted.at(-1)?.lastByte === byteSize - 1 ? sorted : null;
 };
 
+
+/** A failed call's outcome as a result, so a step can decide on how it failed. */
+const settled = <A>(call: Effect.Effect<A, Failed>) =>
+  call.pipe(
+    Effect.map((value) => ({ ok: true as const, value })),
+    Effect.catch((failed: Failed) => Effect.succeed({ ok: false as const, failed })),
+  );
+
+/** The name of the token endpoint's refusal (`invalid_client`, `invalid_grant`), from its body. */
+const tokenErrorOf = (failed: Answered): string | null =>
+  Option.getOrNull(Option.map(Schema.decodeUnknownOption(TokenError)(failed.body), ({ error }) => error));
+
 export const linkedinAdapter = (settings: LinkedInSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
@@ -218,10 +252,21 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
 
     // --- Signing in -------------------------------------------------------
 
-    const tokenCall = (client: OAuthClient, fields: Readonly<Record<string, string>>) => {
-      const body = form({ ...fields, client_id: client.clientId, client_secret: Redacted.value(client.clientSecret) });
-      return http.send({ url: settings.token, method: "POST", headers: body.headers, body: body.body });
-    };
+    /** The token endpoint (the SDK's `createAccessToken`), with the app's credentials in its form. */
+    const tokenCall = (client: OAuthClient, fields: { readonly grant_type: string; readonly code?: string; readonly redirect_uri?: string; readonly refresh_token?: string }) =>
+      createAccessToken({ ...fields, client_id: client.clientId, client_secret: client.clientSecret }).pipe(
+        rest.sdk(null),
+        Effect.flatMap(decoded(Token)),
+        Effect.map(
+          (token): TokenAnswer => ({
+            access_token: reveal(token.access_token),
+            ...(token.refresh_token === undefined ? {} : { refresh_token: reveal(token.refresh_token) }),
+            ...(token.expires_in === undefined ? {} : { expires_in: token.expires_in }),
+            ...(token.scope === undefined ? {} : { scope: token.scope }),
+          }),
+        ),
+        Effect.flatMap((token) => (token.access_token === "" ? Effect.fail<Failed>({ _tag: "Unreadable" }) : Effect.succeed(token))),
+      );
 
     const appOf = (login: Login | null): { readonly kind: "profiles" | "pages"; readonly client: OAuthClient } | null => {
       if (login === "linkedinPage" && settings.pages !== null) return { kind: "pages", client: settings.pages };
@@ -249,20 +294,22 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         return { url: url.href, kept: app.kind, server: null };
       });
 
-    /** A sign-in's step LinkedIn did not take: down, or refused. */
-    const signInRefusal = (answer: PlatformAnswer) =>
-      answer.status === 429 || answer.status >= 500 ? new Unavailable({ code: `http${answer.status}` }) : new SignInRefused({ reason: "failed" });
+    /** A sign-in's step LinkedIn did not take: no answer, down, or refused. */
+    const signInRefusal = (failed: Failed): SignInRefused | Unavailable => {
+      if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+      if (failed._tag === "Unreadable") return new SignInRefused({ reason: "failed" });
+      return failed.status === 429 || failed.status >= 500 ? new Unavailable({ code: `http${failed.status}` }) : new SignInRefused({ reason: "failed" });
+    };
 
     const exchange = (client: OAuthClient, code: string, redirectUri: string) =>
-      Effect.gen(function* () {
-        const answer = yield* tokenCall(client, { code, grant_type: "authorization_code", redirect_uri: redirectUri }).pipe(Effect.mapError(unanswered));
-        if (answer.status !== 200) {
-          const error = Option.getOrNull(Option.map(bodyAs(TokenError)(answer), ({ error: name }) => name));
-          if (error !== null && clientErrors.has(error)) return yield* new Unavailable({ code: "clientRefused" });
-          return yield* answer.status === 400 || answer.status === 401 ? new SignInRefused({ reason: "denied" }) : signInRefusal(answer);
-        }
-        return yield* readAs(TokenAnswer)(answer).pipe(Effect.mapError(() => new SignInRefused({ reason: "failed" })));
-      });
+      tokenCall(client, { code, grant_type: "authorization_code", redirect_uri: redirectUri }).pipe(
+        Effect.mapError((failed) => {
+          if (failed._tag !== "Answered") return signInRefusal(failed);
+          const error = tokenErrorOf(failed);
+          if (error !== null && clientErrors.has(error)) return new Unavailable({ code: "clientRefused" });
+          return failed.status === 400 || failed.status === 401 ? new SignInRefused({ reason: "denied" }) : signInRefusal(failed);
+        }),
+      );
 
     const lifetimeOf = (token: TokenAnswer, at: DateTime.Utc) => {
       const expiresAt = DateTime.addDuration(at, Duration.seconds(token.expires_in !== undefined && token.expires_in > 0 ? token.expires_in : 60 * 86_400));
@@ -278,16 +325,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const token = yield* exchange(client, code, redirectUri);
         const scopes = scopesOf(token, profileScopes);
         if (!scopes.includes("w_member_social")) return yield* new SignInRefused({ reason: "denied" });
-        const answer = yield* http
-          .send({
-            url: new URL("/v2/userinfo", settings.api),
-            method: "GET",
-            headers: { accept: "application/json", authorization: `Bearer ${token.access_token}` },
-            body: null,
-          })
-          .pipe(Effect.mapError(unanswered));
-        if (answer.status !== 200) return yield* signInRefusal(answer);
-        const user = yield* readAs(UserInfo)(answer).pipe(Effect.mapError(() => new SignInRefused({ reason: "failed" })));
+        const user = yield* getUserinfo({}).pipe(rest.sdk(token.access_token), Effect.flatMap(decoded(UserInfo)), Effect.mapError(signInRefusal));
         const name = (user.name ?? [user.given_name, user.family_name].filter((part) => part !== undefined).join(" ")).trim();
         const reached: Reached = {
           platformAccountId: user.sub,
@@ -308,11 +346,11 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const roles: Array<(typeof Acls.Type)["elements"][number]> = [];
         for (let page = 0; page < rolePages; page += 1) {
-          const answer = yield* rest
-            .get(accessToken, "/rest/organizationAcls", `q=roleAssignee&state=APPROVED&count=${rolesPerPage}&start=${roles.length}`)
-            .pipe(Effect.mapError(unanswered));
-          if (answer.status !== 200) return yield* signInRefusal(answer);
-          const { elements, paging } = yield* readAs(Acls)(answer).pipe(Effect.mapError(() => new SignInRefused({ reason: "failed" })));
+          const { elements, paging } = yield* findOrganizationAclsByRoleAssignee({ state: "APPROVED", count: rolesPerPage, start: roles.length }).pipe(
+            rest.sdk(accessToken),
+            Effect.flatMap(decoded(Acls)),
+            Effect.mapError(signInRefusal),
+          );
           roles.push(...elements);
           if (elements.length === 0 || roles.length >= (paging?.total ?? Number.POSITIVE_INFINITY)) break;
         }
@@ -341,8 +379,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const reached: Array<Reached> = [];
         for (const id of ids) {
           // A page's name: its own entity, which its administrators read; its id when it shows none.
-          const answer = yield* rest.get(token.access_token, `/rest/organizations/${id}`).pipe(Effect.option);
-          const found = Option.flatMap(answer, (each) => (each.status === 200 ? bodyAs(Organization)(each) : Option.none()));
+          const found = yield* getOrganization({ organizationId: id }).pipe(rest.sdk(token.access_token), Effect.flatMap(decoded(Organization)), Effect.option);
           const name = Option.getOrNull(Option.flatMap(found, ({ localizedName }) => Option.fromNullishOr(localizedName?.trim() || null)));
           const vanity = Option.getOrNull(Option.flatMap(found, ({ vanityName }) => Option.fromNullishOr(vanityName?.trim() || null)));
           reached.push({
@@ -378,18 +415,18 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const account = grant.secret.account?.id ?? "";
         if (refreshToken === null || refreshToken === "" || !isOrganization(account) || settings.pages === null) return yield* new TokenRefused();
         const at = yield* DateTime.now;
-        const answer = yield* tokenCall(settings.pages, { grant_type: "refresh_token", refresh_token: refreshToken }).pipe(Effect.mapError(unanswered));
-        if (answer.status === 429 || answer.status >= 500) return yield* new Unavailable({ code: `http${answer.status}` });
-        if (answer.status !== 200) {
-          const error = Option.getOrNull(Option.map(bodyAs(TokenError)(answer), ({ error: name }) => name));
-          if (error !== null && clientErrors.has(error)) return yield* new Unavailable({ code: "clientRefused" });
-          // Only LinkedIn's OAuth refusal, or a 400 or 401, is the refresh token's; another status is something on the way.
-          return yield* error !== null || answer.status === 400 || answer.status === 401
-            ? new TokenRefused()
-            : new Unavailable({ code: `http${answer.status}` });
-        }
-        // The refresh token still works: an answer that cannot be read is tried again later.
-        const token = yield* readAs(TokenAnswer)(answer);
+        const token = yield* tokenCall(settings.pages, { grant_type: "refresh_token", refresh_token: refreshToken }).pipe(
+          Effect.mapError((failed) => {
+            if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+            // The refresh token still works: an answer that cannot be read is tried again later.
+            if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
+            if (failed.status === 429 || failed.status >= 500) return new Unavailable({ code: `http${failed.status}` });
+            const error = tokenErrorOf(failed);
+            if (error !== null && clientErrors.has(error)) return new Unavailable({ code: "clientRefused" });
+            // Only LinkedIn's OAuth refusal, or a 400 or 401, is the refresh token's; another status is something on the way.
+            return error !== null || failed.status === 400 || failed.status === 401 ? new TokenRefused() : new Unavailable({ code: `http${failed.status}` });
+          }),
+        );
         const renewed: Renewed = {
           secret: { ...grant.secret, accessToken: token.access_token, refreshToken: token.refresh_token ?? refreshToken },
           lifetime: lifetimeOf({ ...token, refresh_token: token.refresh_token ?? refreshToken }, at),
@@ -400,40 +437,44 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
 
     // --- Publishing -------------------------------------------------------
 
-    const asMedia = (noAnswerOrAnswer: NoAnswer | PlatformAnswer): CallRefusal =>
-      "_tag" in noAnswerOrAnswer ? unanswered(noAnswerOrAnswer) : refusalOf(noAnswerOrAnswer, "media", now());
+    const asMedia = (failed: Failed): CallRefusal => failedRefusal(failed, "media", now());
 
-    /** An upload step: a 2xx, or what LinkedIn's refusal means. */
-    const step = (sent: Effect.Effect<PlatformAnswer, NoAnswer>) =>
+    /** Bytes sent to an upload address: a 2xx, or what LinkedIn's refusal means. */
+    const sentBytes = (sent: Effect.Effect<PlatformAnswer, NoAnswer>) =>
       sent.pipe(
-        Effect.mapError(asMedia),
-        Effect.flatMap((answer) => (answer.status >= 200 && answer.status < 300 ? Effect.succeed(answer) : Effect.fail(asMedia(answer)))),
+        Effect.mapError(unanswered),
+        Effect.flatMap((answer) =>
+          answer.status >= 200 && answer.status < 300 ? Effect.succeed(answer) : Effect.fail(refusalOf(answeredOf(answer, now()), "media", now())),
+        ),
       );
 
     const uploadImage = (secret: Secret, owner: string, workspaceId: PublishCall["workspaceId"], attached: PublishCall["media"][number]) =>
       Effect.gen(function* () {
         const file = yield* files.deliver({ workspaceId, assetId: attached.assetId });
         if (file.kind !== "image" || !imageTypes.has(file.contentType)) return yield* new MediaRefused({ code: "unsupportedType" });
-        const answer = yield* step(rest.post(secret.accessToken, "/rest/images?action=initializeUpload", { initializeUploadRequest: { owner } }));
-        const { value } = yield* readAs(ImageUpload)(answer);
+        const { value } = yield* initializeUploadImage({ initializeUploadRequest: { owner } }).pipe(
+          rest.sdk(secret.accessToken),
+          Effect.flatMap(decoded(ImageUpload)),
+          Effect.mapError(asMedia),
+        );
         const url = yield* uploadUrlOf(value.uploadUrl, settings.api);
-        yield* step(rest.put(secret.accessToken, url, yield* files.bytes(file)));
+        yield* sentBytes(rest.put(secret.accessToken, url, yield* files.bytes(file)));
         return { id: value.image, altText: attached.altText };
       });
 
     /** Waits while LinkedIn processes a video or document; a token that may not read it back waits a little, then goes. */
-    const processed = (secret: Secret, path: string) =>
+    const processed = (read: Effect.Effect<unknown, Failed>) =>
       Effect.gen(function* () {
         let unread = 0;
         for (let poll = 0; poll < settings.processingPolls; poll += 1) {
-          const answer = yield* rest.get(secret.accessToken, path).pipe(Effect.mapError(unanswered));
-          if (answer.status === 403) {
+          const answer = yield* settled(read.pipe(Effect.flatMap(decoded(Processed))));
+          if (!answer.ok && answer.failed._tag === "Answered" && answer.failed.status === 403) {
             unread += 1;
             if (unread >= blindPolls) return;
-          } else if (answer.status !== 200) {
-            return yield* asMedia(answer);
+          } else if (!answer.ok) {
+            return yield* asMedia(answer.failed);
           } else {
-            const { status } = yield* readAs(Processed)(answer);
+            const { status } = answer.value;
             if (status === "AVAILABLE") return;
             if (status === "PROCESSING_FAILED") return yield* new MediaRefused({ code: "processingFailed" });
           }
@@ -445,56 +486,55 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
     const uploadVideo = (secret: Secret, owner: string, file: Parameters<MediaFiles["Service"]["bytes"]>[0]) =>
       Effect.scoped(
         Effect.gen(function* () {
-        // One of the process's upload slots for the whole file, held until the upload ends.
-        yield* files.hold(file);
-        if (file.contentType !== "video/mp4") return yield* new MediaRefused({ code: "unsupportedType" });
-        if (file.byteSize < minVideoBytes) return yield* new MediaRefused({ code: "tooSmall" });
-        const answer = yield* step(
-          rest.post(secret.accessToken, "/rest/videos?action=initializeUpload", {
+          // One of the process's upload slots for the whole file, held until the upload ends.
+          yield* files.hold(file);
+          if (file.contentType !== "video/mp4") return yield* new MediaRefused({ code: "unsupportedType" });
+          if (file.byteSize < minVideoBytes) return yield* new MediaRefused({ code: "tooSmall" });
+          const { value } = yield* initializeUploadVideo({
             initializeUploadRequest: { owner, fileSizeBytes: file.byteSize, uploadCaptions: false, uploadThumbnail: false },
-          }),
-        );
-        const { value } = yield* readAs(VideoUpload)(answer);
-        const parts = partsOf(value.uploadInstructions, file.byteSize);
-        if (parts === null) return yield* new Unavailable({ code: "uploadPlan" });
-        const etags: Array<string> = [];
-        for (const part of parts) {
-          // One part read, sent to its presigned address (no token: it is LinkedIn's storage), dropped.
-          const bytes = yield* files.slice(file, { start: part.firstByte, end: part.lastByte + 1 });
-          const url = yield* uploadUrlOf(part.uploadUrl, settings.api);
-          const sent = yield* rest.put(null, url, bytes).pipe(Effect.mapError(unanswered));
-          if (sent.status < 200 || sent.status >= 300) {
-            // A presigned address refused or expired, or LinkedIn busy: a new upload gets new ones.
-            return yield* sent.status >= 500 || [401, 403, 408, 409, 429].includes(sent.status)
-              ? new Unavailable({ code: `http${sent.status}` })
-              : new MediaRefused({ code: `http${sent.status}` });
+          }).pipe(rest.sdk(secret.accessToken), Effect.flatMap(decoded(VideoUpload)), Effect.mapError(asMedia));
+          const parts = partsOf(value.uploadInstructions, file.byteSize);
+          if (parts === null) return yield* new Unavailable({ code: "uploadPlan" });
+          const etags: Array<string> = [];
+          for (const part of parts) {
+            // One part read, sent to its presigned address (no token: it is LinkedIn's storage), dropped.
+            const bytes = yield* files.slice(file, { start: part.firstByte, end: part.lastByte + 1 });
+            const url = yield* uploadUrlOf(part.uploadUrl, settings.api);
+            const sent = yield* rest.put(null, url, bytes).pipe(Effect.mapError(unanswered));
+            if (sent.status < 200 || sent.status >= 300) {
+              // A presigned address refused or expired, or LinkedIn busy: a new upload gets new ones.
+              return yield* sent.status >= 500 || [401, 403, 408, 409, 429].includes(sent.status)
+                ? new Unavailable({ code: `http${sent.status}` })
+                : new MediaRefused({ code: `http${sent.status}` });
+            }
+            const etag = sent.headers["etag"];
+            if (etag === undefined) return yield* new Unavailable({ code: "noEtag" });
+            etags.push(etag);
           }
-          const etag = sent.headers["etag"];
-          if (etag === undefined) return yield* new Unavailable({ code: "noEtag" });
-          etags.push(etag);
-        }
-        yield* step(
-          rest.post(secret.accessToken, "/rest/videos?action=finalizeUpload", {
-            finalizeUploadRequest: { video: value.video, uploadToken: value.uploadToken, uploadedPartIds: etags },
-          }),
-        );
-        yield* processed(secret, `/rest/videos/${encodedUrn(value.video)}`);
-        return value.video;
-      }),
+          yield* finalizeUploadVideo({ finalizeUploadRequest: { video: value.video, uploadToken: value.uploadToken, uploadedPartIds: etags } }).pipe(
+            rest.sdk(secret.accessToken),
+            Effect.mapError(asMedia),
+          );
+          yield* processed(getVideo({ videoId: value.video }).pipe(rest.sdk(secret.accessToken)));
+          return value.video;
+        }),
       );
 
     const uploadDocument = (secret: Secret, owner: string, file: Parameters<MediaFiles["Service"]["bytes"]>[0]) =>
       Effect.gen(function* () {
         if (file.contentType !== "application/pdf") return yield* new MediaRefused({ code: "unsupportedType" });
-        const answer = yield* step(rest.post(secret.accessToken, "/rest/documents?action=initializeUpload", { initializeUploadRequest: { owner } }));
-        const { value } = yield* readAs(DocumentUpload)(answer);
+        const { value } = yield* initializeUploadDocument({ initializeUploadRequest: { owner } }).pipe(
+          rest.sdk(secret.accessToken),
+          Effect.flatMap(decoded(DocumentUpload)),
+          Effect.mapError(asMedia),
+        );
         const url = yield* uploadUrlOf(value.uploadUrl, settings.api);
         // Streamed, after one of the process's upload slots is taken: a document may be 100 MB.
         const stored = yield* Effect.scoped(
           files.hold(file).pipe(Effect.andThen(rest.putStream(secret.accessToken, url, streamOf(files, file)))),
         ).pipe(Effect.mapError((failed) => (failed._tag === "NoAnswer" ? unanswered(failed) : failed)));
-        if (stored.status < 200 || stored.status >= 300) return yield* asMedia(stored);
-        yield* processed(secret, `/rest/documents/${encodedUrn(value.document)}`);
+        if (stored.status < 200 || stored.status >= 300) return yield* refusalOf(answeredOf(stored, now()), "media", now());
+        yield* processed(getDocument({ documentId: value.document }).pipe(rest.sdk(secret.accessToken)));
         return value.document;
       });
 
@@ -537,8 +577,16 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
 
     const commentaryOf = (call: PublishCall) => littleTextOf(call.text, optionsOf(call)?.mentions ?? []);
 
+    /** A write that may have landed: no answer that may have left, LinkedIn failing, or an answer the SDK cannot read is unknown. */
+    const madeOutcome = (failed: Failed): Effect.Effect<Outcome, CallRefusal> => {
+      if (failed._tag === "NoAnswer") return unknownOutcome(failed.noAnswer);
+      if (failed._tag === "Unreadable") return Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" });
+      if (failed.status >= 500) return Effect.succeed({ _tag: "Unknown", reason: "noResponse" });
+      return Effect.fail(refusalOf(failed, "post", now()));
+    };
+
     /**
-     * The step that makes the post visible: `POST /rest/posts`. No answer,
+     * The step that makes the post visible: `createPost`. No answer,
      * a 5xx, or a 201 without its URN may mean it is live: unknown, never
      * sent again.
      */
@@ -550,33 +598,28 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         if (call.replyTo !== null) return yield* new ContentRefused({ code: ownRefusalCodes.partsNotSupported });
         const content = yield* contentFor(call, author);
         const options = optionsOf(call);
-        const body = {
-          author,
-          commentary: commentaryOf(call),
-          visibility: visibilities[options?.visibility ?? "public"],
-          distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
-          lifecycleState: "PUBLISHED",
-          isReshareDisabledByAuthor: options?.disableReshare === true,
-          ...contentOf(content),
-        };
         // Noted before the visible step goes: a resume that finds no note knows nothing went.
         yield* notes.note(call.idempotencyKey, "post");
-        const answer = yield* rest.post(call.grant.secret.accessToken, "/rest/posts", body).pipe(
-          Effect.map((each) => ({ _tag: "Answer" as const, answer: each })),
-          Effect.catch((noAnswer: NoAnswer) => Effect.succeed(noAnswer)),
+        const made = yield* settled(
+          createPost({
+            author,
+            commentary: commentaryOf(call),
+            visibility: visibilities[options?.visibility ?? "public"],
+            distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+            lifecycleState: "PUBLISHED",
+            isReshareDisabledByAuthor: options?.disableReshare === true,
+            ...contentOf(content),
+          }).pipe(rest.sdk(call.grant.secret.accessToken)),
         );
-        if (answer._tag === "NoAnswer") return yield* unknownOutcome(answer);
-        const { status, headers } = answer.answer;
-        if (status >= 500) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-        if (status < 200 || status >= 300) return yield* refusalOf(answer.answer, "post", now());
-        const urn = headers["x-restli-id"]?.trim() ?? "";
+        if (!made.ok) return yield* madeOutcome(made.failed);
+        const urn = made.value.xRestliId?.trim() ?? "";
         if (urn === "") return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         return { _tag: "Live", platformPostId: urn, permalink: permalinkOf(urn) } satisfies Outcome;
       });
 
     /**
      * A page's post whose answer was lost is looked for among the page's
-     * newest (the Posts API's `q=author` finder): the only one made since
+     * newest (the Posts API's `author` finder): the only one made since
      * the call started whose commentary is the very text sent. A member's
      * token cannot read posts back, and a post without words looks like
      * any other: unknown, never sent again.
@@ -589,16 +632,17 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const account = yield* accountOf(call.grant.secret);
         const sent = commentaryOf(call);
         if (!isOrganization(account) || sent.trim() === "") return unknown;
-        const answer = yield* rest
-          .get(call.grant.secret.accessToken, "/rest/posts", `author=${encodedUrn(account)}&q=author&count=${recentPosts}&sortBy=CREATED`, {
-            "x-restli-method": "FINDER",
-          })
-          .pipe(Effect.option);
-        if (Option.isNone(answer)) return unknown;
-        if (answer.value.status === 401 && isLinkedInError(answer.value)) return yield* new TokenRefused();
-        if (answer.value.status !== 200) return unknown;
+        const answer = yield* settled(
+          findPostsByAuthor({ author: account, count: recentPosts, sortBy: "CREATED" }).pipe(
+            rest.sdk(call.grant.secret.accessToken),
+            Effect.flatMap(decoded(RecentPosts)),
+          ),
+        );
+        if (!answer.ok) {
+          return answer.failed._tag === "Answered" && answer.failed.status === 401 && isLinkedInError(answer.failed) ? yield* new TokenRefused() : unknown;
+        }
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
-        const found = Option.getOrElse(Option.map(bodyAs(RecentPosts)(answer.value), ({ elements }) => elements ?? []), () => []).filter(
+        const found = (answer.value.elements ?? []).filter(
           (post) => (post.commentary ?? "") === sent && (post.createdAt ?? 0) >= since && (post.lifecycleState ?? "PUBLISHED") === "PUBLISHED",
         );
         const [only, ...others] = found;
@@ -606,32 +650,42 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         return { _tag: "Live", platformPostId: only.id, permalink: permalinkOf(only.id) } satisfies Outcome;
       });
 
-    /** A change that may have gone through is made again by its run: deleting and editing twice are safe. */
-    const changed = (noAnswer: NoAnswer) => (noAnswer.sent === "unsent" ? Effect.fail(unanswered(noAnswer)) : Effect.die(noAnswer));
+    /**
+     * A change that may have gone through is made again by its run: deleting and editing twice are safe.
+     * A 2xx the SDK cannot read is done all the same. Anything else is `refused`'s to say.
+     */
+    const changed = <A>(call: Effect.Effect<A, Failed>, refused: (failed: Answered) => Effect.Effect<{ readonly alreadyGone: boolean }, CallRefusal>) =>
+      settled(call).pipe(
+        Effect.flatMap((answer) => {
+          if (answer.ok) return Effect.succeed({ alreadyGone: false });
+          const { failed } = answer;
+          if (failed._tag === "NoAnswer") return failed.noAnswer.sent === "unsent" ? Effect.fail(unanswered(failed.noAnswer)) : Effect.die(failed.noAnswer);
+          if (failed._tag === "Unreadable") return Effect.succeed({ alreadyGone: false });
+          return refused(failed);
+        }),
+      );
 
     const remove = (change: { readonly grant: Grant; readonly platformPostId: string }) =>
       Effect.gen(function* () {
         if (!postUrn.test(change.platformPostId)) return yield* new ContentRefused({ code: "invalidPlatformId" });
-        const answer = yield* rest.delete(change.grant.secret.accessToken, `/rest/posts/${encodedUrn(change.platformPostId)}`).pipe(Effect.catch(changed));
-        if (answer.status === 204 || answer.status === 200) return { alreadyGone: false };
-        // Only LinkedIn's own 404 says the post is gone; one from something on the way says nothing.
-        if (answer.status === 404) return isLinkedInError(answer) ? { alreadyGone: true } : yield* new Unavailable({ code: "http404" });
-        return yield* refusalOf(answer, "post", now());
+        return yield* changed(deletePost({ postId: change.platformPostId }).pipe(rest.sdk(change.grant.secret.accessToken)), (failed) =>
+          // Only LinkedIn's own 404 says the post is gone; one from something on the way says nothing.
+          failed.status === 404
+            ? isLinkedInError(failed)
+              ? Effect.succeed({ alreadyGone: true })
+              : Effect.fail(new Unavailable({ code: "http404" }))
+            : Effect.fail(refusalOf(failed, "post", now())),
+        );
       });
 
     /** Replaces a post's commentary (`PARTIAL_UPDATE`), its other fields as they are. */
     const edit = (change: { readonly grant: Grant; readonly platformPostId: string; readonly text: string }) =>
       Effect.gen(function* () {
         if (!postUrn.test(change.platformPostId)) return yield* new ContentRefused({ code: "invalidPlatformId" });
-        const answer = yield* rest
-          .post(
-            change.grant.secret.accessToken,
-            `/rest/posts/${encodedUrn(change.platformPostId)}`,
-            { patch: { $set: { commentary: littleTextOf(change.text) } } },
-            { "x-restli-method": "PARTIAL_UPDATE" },
-          )
-          .pipe(Effect.catch(changed));
-        if (answer.status !== 204 && answer.status !== 200) return yield* refusalOf(answer, "post", now());
+        yield* changed(
+          updatePost({ postId: change.platformPostId, patch: { _set: { commentary: littleTextOf(change.text) } } }).pipe(rest.sdk(change.grant.secret.accessToken)),
+          (failed) => Effect.fail(refusalOf(failed, "post", now())),
+        );
       });
 
     /** The page's own comment under its post (the Comments API), as the page. A profile takes none, and nothing is reposted. */
@@ -641,25 +695,20 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         if (call.kind === "repost" || !isOrganization(account)) return yield* new ContentRefused({ code: ownRefusalCodes.partsNotSupported });
         if (!postUrn.test(call.platformPostId)) return yield* new ContentRefused({ code: "invalidPlatformId" });
         yield* notes.note(call.idempotencyKey, "comment");
-        const answer = yield* rest
-          .post(call.grant.secret.accessToken, `/rest/socialActions/${encodedUrn(call.platformPostId)}/comments`, {
-            actor: account,
-            object: call.platformPostId,
-            message: { text: call.text ?? "" },
-          })
-          .pipe(
-            Effect.map((each) => ({ _tag: "Answer" as const, answer: each })),
-            Effect.catch((noAnswer: NoAnswer) => Effect.succeed(noAnswer)),
-          );
-        if (answer._tag === "NoAnswer") return yield* unknownOutcome(answer);
-        const { status, headers } = answer.answer;
-        if (status >= 500) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-        if (status === 401) return yield* isLinkedInError(answer.answer) ? new TokenRefused() : new Unavailable({ code: "http401" });
-        // About the page role or the body, never a token to renew.
-        if (status === 403) return yield* new ContentRefused({ code: errorOf(answer.answer).code ?? "permissionDenied" });
-        if (status < 200 || status >= 300) return yield* refusalOf(answer.answer, "post", now());
-        const given = Option.getOrNull(Option.flatMap(bodyAs(Made)(answer.answer), ({ commentUrn }) => Option.fromNullishOr(commentUrn?.trim() || null)));
-        const header = headers["x-restli-id"]?.trim() ?? "";
+        const made = yield* settled(
+          createSocialActionComment({ socialActionId: call.platformPostId, actor: account, object: call.platformPostId, message: { text: call.text ?? "" } }).pipe(
+            rest.sdk(call.grant.secret.accessToken),
+          ),
+        );
+        if (!made.ok) {
+          const { failed } = made;
+          if (failed._tag === "Answered" && failed.status === 401) return yield* isLinkedInError(failed) ? new TokenRefused() : new Unavailable({ code: "http401" });
+          // About the page role or the body, never a token to renew.
+          if (failed._tag === "Answered" && failed.status === 403) return yield* new ContentRefused({ code: errorOf(failed).code ?? "permissionDenied" });
+          return yield* madeOutcome(failed);
+        }
+        const given = made.value.commentUrn?.trim() || null;
+        const header = made.value.xRestliId?.trim() ?? "";
         const urn = given ?? (header === "" ? null : header.startsWith("urn:") ? header : `urn:li:comment:(${call.platformPostId},${header})`);
         if (urn === null) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         return { _tag: "Live", platformPostId: urn, permalink: null } satisfies Outcome;
@@ -672,12 +721,10 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const account = yield* accountOf(call.grant.secret);
         if (call.kind === "repost" || !isOrganization(account)) return unknown;
         if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* reply(call);
-        const answer = yield* rest
-          .get(call.grant.secret.accessToken, `/rest/socialActions/${encodedUrn(call.platformPostId)}/comments`, "start=0&count=100")
-          .pipe(Effect.option);
-        if (Option.isNone(answer) || answer.value.status !== 200) return unknown;
+        const listed = yield* rest.comments(call.grant.secret.accessToken, call.platformPostId, 0, 100).pipe(Effect.option);
+        if (Option.isNone(listed)) return unknown;
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
-        const found = Option.getOrElse(Option.map(bodyAs(Comments)(answer.value), ({ elements }) => elements), () => []).filter(
+        const found = listed.value.elements.filter(
           (comment) => comment.actor === account && (comment.message?.text ?? "") === (call.text ?? "") && (comment.created?.time ?? 0) >= since,
         );
         const [only, ...others] = found;

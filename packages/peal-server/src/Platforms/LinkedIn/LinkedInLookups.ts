@@ -1,15 +1,15 @@
+import { findOrganizationsByVanityName } from "@distilled.cloud/linkedin/linkedin";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
 import type { ReadRefusal } from "../Adapter.ts";
-import { bodyAs, unanswered } from "../Exchange.ts";
+import { unanswered } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
 import type { Grant } from "../Adapter.ts";
-import { isLinkedInError, linkedinRest } from "./LinkedInRest.ts";
+import { decoded, type Failed, isLinkedInError, linkedinRest } from "./LinkedInRest.ts";
 import type { LinkedInSettings } from "./LinkedInSettings.ts";
 
 // The `linkedinOrganizations` lookup: a company page by the name in its
@@ -34,14 +34,20 @@ export const linkedinLookups = (settings: LinkedInSettings) =>
     /** The page whose address ends in `vanityName`; none when LinkedIn has none. */
     const organization = (grant: Grant, vanityName: string): Effect.Effect<FoundPage | null, ReadRefusal> =>
       Effect.gen(function* () {
-        const answer = yield* rest
-          .get(grant.secret.accessToken, "/rest/organizations", `q=vanityName&vanityName=${encodeURIComponent(vanityName.trim())}`)
-          .pipe(Effect.mapError(unanswered));
-        if (answer.status === 401 && isLinkedInError(answer)) return yield* new TokenRefused();
-        if (answer.status === 429) return yield* new RateLimited({ code: null, retryAfterMillis: null });
-        if (answer.status === 404) return null;
-        if (answer.status !== 200) return yield* new Unavailable({ code: `http${answer.status}` });
-        const [first] = Option.getOrElse(Option.map(bodyAs(Found)(answer), ({ elements }) => elements), () => []);
+        const found = yield* findOrganizationsByVanityName({ vanityName: vanityName.trim() }).pipe(
+          rest.sdk(grant.secret.accessToken),
+          Effect.flatMap(decoded(Found)),
+          Effect.map(({ elements }) => elements),
+          Effect.catch((failed: Failed): Effect.Effect<typeof Found.Type.elements, ReadRefusal> => {
+            if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
+            // A list in another shape: no page found.
+            if (failed._tag === "Unreadable") return Effect.succeed([]);
+            if (failed.status === 401 && isLinkedInError(failed)) return Effect.fail(new TokenRefused());
+            if (failed.status === 429) return Effect.fail(new RateLimited({ code: null, retryAfterMillis: null }));
+            return failed.status === 404 ? Effect.succeed([]) : Effect.fail(new Unavailable({ code: `http${failed.status}` }));
+          }),
+        );
+        const [first] = found;
         const name = first?.localizedName?.trim() ?? "";
         return first === undefined || name === "" ? null : { name, urn: `urn:li:organization:${first.id}` };
       });
