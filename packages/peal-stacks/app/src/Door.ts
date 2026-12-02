@@ -4,7 +4,7 @@ import { join } from "node:path";
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
-import { dockerMemory } from "peal-server/Docker/Memory";
+import { MemoryBudget, dockerMemory } from "peal-server/Docker/Memory";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine } from "peal-server/Docker/Engine";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
@@ -27,6 +27,7 @@ export { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
 export const Door = Effect.gen(function* () {
   const engine = yield* Engine;
   const settings = yield* Settings;
+  const budget = yield* MemoryBudget;
   const api = yield* EdgeNetwork(edgeOrigins.api.network);
   const network = yield* Network;
   const caddyfile = doorCaddyfile(settings.publicUrl);
@@ -62,7 +63,7 @@ export const Door = Effect.gen(function* () {
     restart: "unless-stopped",
     logDriver: "local",
     logOptions: { "max-size": "10m", "max-file": "3" },
-    memory: dockerMemory("door"),
+    memory: dockerMemory(budget, "door"),
     start: true,
   });
 });

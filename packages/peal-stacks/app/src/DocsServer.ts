@@ -6,7 +6,7 @@ import * as Redacted from "effect/Redacted";
 import type { AppInputs } from "./Inputs.ts";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
-import { nodeMemoryOptions } from "peal-server/Docker/Memory";
+import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import { RepositoryImage } from "./RepositoryImage.ts";
 
@@ -23,6 +23,7 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
   Effect.gen(function* () {
     const swarm = yield* Swarm;
     const settings = yield* Settings;
+    const budget = yield* MemoryBudget;
     const model = yield* Config.String("DOCS_ASSISTANT_MODEL");
     const apiKey = yield* Config.Redacted("DOCS_ANTHROPIC_API_KEY");
     const network = yield* EdgeNetwork(edgeOrigins.docsServer.network);
@@ -45,7 +46,7 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
         DOCS_ANTHROPIC_API_KEY: apiKey,
         AUTH_IP_HEADERS: "cf-connecting-ip",
         DOCS_TURNSTILE_SECRET_KEY: secretKey,
-        NODE_OPTIONS: nodeMemoryOptions("docsServer"),
+        NODE_OPTIONS: nodeMemoryOptions(budget, "docsServer"),
       },
       networks: [{ name: network.name, aliases: [edgeOrigins.docsServer.alias] }],
       volumes: [{ hostPath: scratch.name, containerPath: "/tmp" }],

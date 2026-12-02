@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Engine } from "peal-server/Docker/Engine";
 import { Network } from "peal-server/Docker/Postgres";
 import { devServices, Settings } from "peal-server/Docker/Settings";
-import { dockerMemory } from "peal-server/Docker/Memory";
+import { MemoryBudget, dockerMemory } from "peal-server/Docker/Memory";
 
 /**
  * The hardening every development service shares, as the production
@@ -38,6 +38,7 @@ const loopback = (internal: number) => ({ external: "127.0.0.1:0", internal });
  */
 export const MailCatcher = Effect.gen(function* () {
   const engine = yield* Engine;
+  const budget = yield* MemoryBudget;
   const network = yield* Network;
   const on = (alias: string) => [{ name: network.name, aliases: [alias] }];
   const mailData = yield* Docker.Volume("MailpitData", engine);
@@ -57,7 +58,7 @@ export const MailCatcher = Effect.gen(function* () {
     networks: on("mailpit"),
     ports: [loopback(1025), loopback(8025)],
     healthcheck: { cmd: ["CMD", "/mailpit", "readyz"], ...timing },
-    memory: dockerMemory("mailCatcher"),
+    memory: dockerMemory(budget, "mailCatcher"),
   });
   return mailpit;
 });
