@@ -2,11 +2,11 @@
 
 Peal's blog at `peal.social/blog` (English) and `/blog/fr/` (French): an
 Astro site on the Node adapter, server-rendered, with EmDash as its CMS.
-It runs as one more container of Peal's own production stack (the `blog`
-profile of `compose.production.yaml`), with its own database and role on
-the stack's Postgres and its own private bucket. A self-hoster does not run
-it, so its settings are documented here and in the Ansible README, not on
-the docs' environment variables page.
+It runs as one more service of Peal's own App stack
+(`peal-stacks/app/src/Blog.ts`), with its own database and role on the
+stack's Postgres and its own private bucket. A self-hoster does not run
+it, so its settings are documented here and in the App stack's guide, not
+on the docs' environment variables page.
 
 ## Design
 

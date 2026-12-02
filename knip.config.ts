@@ -18,12 +18,11 @@ const config: KnipConfig = {
   // fails the run, so this file stays true.
   treatConfigHintsAsErrors: true,
   // The parked package, and those about to be deleted: the development
-  // compose stack, the frozen Pulumi project and Ansible.
+  // compose stack and the frozen Pulumi project.
   ignoreWorkspaces: [
     "packages/peal-load",
     "packages/peal-docker",
     "packages/peal-stacks/pulumi",
-    "packages/peal-stacks/ansible",
   ],
   // The docs' components are Astro files, and the docs do not depend on
   // Astro, which turns this on elsewhere.

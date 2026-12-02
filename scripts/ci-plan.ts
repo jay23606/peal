@@ -22,7 +22,7 @@ import { Schema } from "effect";
 
 import { nextVersion, sectionOf } from "./release.ts";
 
-export const jobs = ["ansible", "e2e", "blog", "n8n"] as const;
+export const jobs = ["e2e", "blog", "n8n"] as const;
 
 export type Job = (typeof jobs)[number];
 
@@ -44,24 +44,6 @@ const named =
 const compose = "packages/peal-docker/compose.yaml";
 
 export const rules: Readonly<Record<Job, Rule>> = {
-  ansible: {
-    // The release, backup and tunnel tests read the compose files, the
-    // server's catalogue, the emails' pictures, the web app's routes and
-    // icons, the Geist fonts peal-ui installs, the Pulumi stack and who the
-    // legal pages name, and run the site's changelog generator.
-    paths: [
-      "packages/peal-docker/",
-      "packages/peal-emails/src/assets/",
-      "packages/peal-server/",
-      "packages/peal-ui/package.json",
-      "packages/peal-web/",
-      "packages/peal-stacks/pulumi/",
-      "packages/peal-site/scripts/changelog.ts",
-      "packages/peal-site/src/changelog/",
-      "packages/peal-site/src/content/legal/",
-    ],
-    project: named("peal-stacks-ansible"),
-  },
   // The blog's smoke test builds it and runs it against Postgres and the
   // S3 store the compose file starts.
   blog: { paths: [compose], project: named("peal-blog") },
@@ -98,7 +80,6 @@ export const outsideProjects = (change: Change): readonly string[] =>
   );
 
 export const everything: Plan = {
-  ansible: true,
   blog: true,
   e2e: true,
   n8n: true,
@@ -118,7 +99,6 @@ export const plan = (change: Change): Plan => {
     );
 
   return {
-    ansible: needs("ansible"),
     blog: needs("blog"),
     e2e: needs("e2e"),
     n8n: needs("n8n"),

@@ -100,9 +100,9 @@ list them (left in place, never `up` again).
   `bunx alchemy state read Environment/<stage>/output --profile peal`.
 - **Bucket keys.** The adoption minted new keys, the account tokens named
   `peal-<environment>-<bucket>-key` issued on 2026-11-30, beside Pulumi's
-  of the same names, which the servers still use. The servers move to the
-  new ones through the Ansible project's vault; the old tokens are deleted
-  in the dashboard only after that.
+  of the same names, which only the old release used. The App stack's
+  stages use the new ones; the old tokens are deleted in the dashboard by
+  hand, the owner's act.
 - **Drift on the tunnel.** `drift` reports `Tunnel` as an update, and
   exits 2, until the tunnel is migrated to remote configuration: the code
   declares `configSrc: "cloudflare"`, its target, and Cloudflare still

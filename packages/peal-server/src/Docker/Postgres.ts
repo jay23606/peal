@@ -103,8 +103,8 @@ export const localRepositoryPath = "/var/lib/pgbackrest";
 
 /**
  * The repository's folder in a server's bucket: apart from `/peal`, where
- * the servers Ansible runs keep theirs, so the two never touch each other's
- * stanza while both run.
+ * the old release kept its own, so the two never touch each other's
+ * stanza.
  */
 export const bucketRepositoryPath = "/app-stack";
 

@@ -1,9 +1,8 @@
 # Stacks
 
 Peal's stacks: what runs Peal's own instance, one Nx project per folder,
-each with its own guide. Five Alchemy projects, one package per stack or
-tool, have replaced the Pulumi project and will replace the Ansible one;
-the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
+each with its own guide. Alchemy projects, one package per stack or
+tool, have replaced the Pulumi and Ansible projects; the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
 Read the guide of the project a change touches:
 
 - [`app/AGENTS.md`](app/AGENTS.md) (`peal-stacks-app`): the App stack,
@@ -37,7 +36,7 @@ Read the guide of the project a change touches:
   SSH from the baseline the sandbox's first boot shares.
 - [`uptime/AGENTS.md`](uptime/AGENTS.md) (`peal-stacks-uptime`): the uptime
   monitor and the public status page, on the sandbox's server, watching
-  production and the sandbox from outside. Replaces the `uptime` role.
+  production and the sandbox from outside.
 - [`telemetry/AGENTS.md`](telemetry/AGENTS.md) (`peal-stacks-telemetry`):
   what Peal holds at Axiom, per stage: the datasets, the ingest token,
   which the App stage of the same kind reads, the notifiers and the
@@ -50,32 +49,18 @@ Read the guide of the project a change touches:
   The Account and Environment stacks adopted everything it made: never run
   `pulumi up` again, or the two owners undo each other. Its stacks stay
   until the owner retires them.
-- [`ansible/AGENTS.md`](ansible/AGENTS.md) (`peal-stacks-ansible`): what
-  configured and released production's old server. No step of the move to
-  the App stack runs it; it is deleted once the move's rollback window has
-  closed (`app/CUTOVER.md`, "After the window"). Change nothing there.
 
 A new stack or tool gets a folder and an Nx project of its own
 (`peal-stacks-<name>`), not a subfolder of another project.
 
-Secrets stay on the server that generated them (the root `AGENTS.md`), with
-one exception: in a planned move from one of Peal's servers to its
-replacement, `/srv/peal/secrets.env` goes from the old server to the new
-one, as the restore runbook's "A planned move" says
-([`ansible/runbooks/restore-database.md`](ansible/runbooks/restore-database.md#a-planned-move)):
-a pipe between two SSH sessions, written on the new server as root with
-mode 600, never shown or passed through GitHub, a file on another machine
-or a chat, and deleted from the old server once the copy is checked.
-The move to the App stack carries one value the same way, EmDash's key,
-piped from the SSH session into the owner's Proton Pass vault and given
-to the stack from there ([`app/CUTOVER.md`](app/CUTOVER.md)). Nothing
-else is ever carried.
-
-The App stack's server stages keep their own secrets in Proton Pass too
-(`App stack · <stage>`, `app/scripts/keep-secrets.ts`), and production's
+A secret a stack makes stays in its encrypted state, with a copy in the
+owner's Proton Pass vault where losing the state would lose data (`App
+stack · <stage>`, `app/scripts/keep-secrets.ts`), and production's
 deploy reads every setting from there through Varlock (`app/.env.production`,
-`app/scripts/production.sh`): never a copy in a file.
-
+`app/scripts/production.sh`): never a copy in a file, GitHub or a chat.
+The move to the App stack carried one value from the old server, EmDash's
+key, piped from the SSH session into the owner's Proton Pass vault and
+given to the stack from there ([`app/CUTOVER.md`](app/CUTOVER.md)).
 A stack that reads settings from Proton Pass does it through Varlock
 (varlock.dev) and its Proton Pass plugin, never `pass-cli run` and a
 file of references: a `.env.schema` declares each setting (sensitive by

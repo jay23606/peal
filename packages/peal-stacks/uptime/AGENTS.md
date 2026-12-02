@@ -1,7 +1,6 @@
 # The Uptime stack
 
-`peal-stacks-uptime`: Peal's uptime monitor, which replaces the Ansible
-role `uptime`. One stage, `peal`, deployed to the sandbox's server (the
+`peal-stacks-uptime`: Peal's uptime monitor. One stage, `peal`, deployed to the sandbox's server (the
 Servers stack's `sandbox` stage), beside the App stack's `sandbox` stage:
 
 - the monitor, a Gatus (`peal-uptime-monitor`): every check of production
@@ -39,8 +38,7 @@ settings and that stack follow.
 
 ## Settings
 
-- `src/Settings.ts`: what is checked and how, from the role's defaults and
-  `group_vars/uptime`. An environment behind Access (the sandbox) is checked
+- `src/Settings.ts`: what is checked and how. An environment behind Access (the sandbox) is checked
   with its uptime service token, the Environment stack's output
   (`uptimeAccessToken`), whose secret that stack rotates when it bumps
   `uptimeTokenVersion`.
@@ -54,7 +52,8 @@ settings and that stack follow.
   Uptime/peal/output --reveal`). The deploy that turned production's off
   deleted its token.
 - The alerting credentials, secret settings read at deploy from the
-  operator's environment, each optional:
+  operator's environment, each optional, given from Proton Pass by
+  Varlock (`.env.schema`, `.env.peal`; "Deploying"):
   - `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`: alerting on. Without this
     pair the monitor checks and shows, and alerts no one;
   - `SANDBOX_TELEGRAM_BOT_TOKEN` and `SANDBOX_TELEGRAM_CHAT_ID`: the
@@ -62,8 +61,7 @@ settings and that stack follow.
   - `SLACK_ALERTS_WEBHOOK_URL`, `SLACK_SANDBOX_ALERTS_WEBHOOK_URL`: the same
     alerts on Slack, production's and the monitor's own, and the sandbox's.
 
-  The values are in the owner's vault (the Ansible project's
-  `uptime_credentials`); they reach the monitor's container environment.
+  They reach the monitor's container environment.
 - `PEAL_UPTIME_DOCKER_HOST` (optional): `ssh://ops@<host>` for the server's
   engine, to reach it another way; without it, where the Servers stack
   says SSH reaches the server (its `sshTarget`, `src/DockerHost.ts`):
@@ -76,9 +74,18 @@ settings and that stack follow.
 
 ```sh
 cd packages/peal-stacks/uptime
-alchemy plan --stage peal --profile peal
-alchemy deploy --stage peal --profile peal
+ALCHEMY_STAGE=peal bunx varlock run --inject vars -- alchemy plan --profile peal
+ALCHEMY_STAGE=peal bunx varlock run --inject vars -- alchemy deploy --profile peal
 ```
+
+Varlock resolves `.env.peal`'s references (the alerting credentials
+above) through the operator's `pass-cli` (`pass-cli login` first) into
+alchemy's environment alone, and refuses to start when one does not
+resolve; `--inject vars` keeps its blob of every value out of the
+processes alchemy starts. A plan without them shows the monitor's
+configuration losing its alerts: always plan through it.
+`ALCHEMY_STAGE=peal bunx varlock load --agent` shows what the stage
+resolves, redacted.
 
 After the Servers stack's `sandbox` stage and the Environment stack's
 `sandbox` stage. The data volumes (the monitor's history, Caddy's
@@ -100,5 +107,5 @@ still apart from production, which it watches. What that costs:
 - a deploy of the App stack's sandbox stage loads the server it runs on:
   the monitor's response times are not to be read during one.
 
-The platform watch (the role's `peal-platform-watch` timer, which posted
-platforms' changelog changes to Slack) is not ported.
+The platform watch (a timer of the old servers, which posted platforms'
+changelog changes to Slack) is not ported.

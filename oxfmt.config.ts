@@ -56,7 +56,7 @@ export default defineConfig({
   ],
   overrides: [
     {
-      // Compose, Ansible and Nx files keep a wider layout.
+      // Compose and Nx files keep a wider layout.
       files: ["**/*.{yml,yaml,json}"],
       options: { printWidth: 100 },
     },

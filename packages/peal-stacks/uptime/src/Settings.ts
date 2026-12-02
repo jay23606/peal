@@ -1,7 +1,6 @@
 /**
- * What the uptime monitor checks and how, ported from the Ansible role
- * `uptime` (its defaults) and the inventory's `group_vars/uptime`. All of
- * it is public: no secret, no address.
+ * What the uptime monitor checks and how. All of it is public: no
+ * secret, no address.
  */
 
 /** A host name of an environment that a check reaches. */

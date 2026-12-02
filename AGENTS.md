@@ -82,9 +82,9 @@ one per stack or tool under `packages/peal-stacks/`:
   `bun run test`.
 - `peal-docker`: the development compose stack, the images the App stack
   builds (the web app's; the site and docs on nginx; the blog's; Postgres
-  with pgBackRest), the telemetry configuration, and the production stack
-  (`compose.production.yaml`) that Ansible's release runs on `main`'s images
-  until the cutover (`packages/peal-stacks/app/CUTOVER.md`).
+  with pgBackRest), the telemetry configuration, and the old production
+  stack (`compose.production.yaml`), unused since the cutover
+  (`packages/peal-stacks/app/CUTOVER.md`).
 - `peal-docs`: the documentation site (Blume), with the API reference rendered
   from the contract's `openapi.json`.
 - `peal-site`: the static marketing site (Astro), with the legal pages that
@@ -114,9 +114,7 @@ one per stack or tool under `packages/peal-stacks/`:
   Axiom; `uptime` (`peal-stacks-uptime`), the uptime monitor
   and the public status page, on the sandbox's server. `pulumi`
   (`peal-stacks-pulumi`) is frozen: the Cloudflare stacks adopted what it
-  made, and it is never applied again. `ansible` (`peal-stacks-ansible`)
-  configures Peal's servers and releases to them (Python, managed with uv);
-  the sandbox's server is now the Servers and App stacks'.
+  made, and it is never applied again.
 
 Work from the repository root unless a command names another directory.
 
@@ -164,9 +162,7 @@ several:
 - [`packages/peal-docker/AGENTS.md`](packages/peal-docker/AGENTS.md): the
   compose files, telemetry and alerting.
 - [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md): the
-  stacks and their layers, and
-  [`packages/peal-stacks/ansible/AGENTS.md`](packages/peal-stacks/ansible/AGENTS.md):
-  the servers.
+  stacks and their layers, the servers' among them.
 
 ## Work and verify
 
@@ -190,8 +186,8 @@ several:
   pull requests and in the merge queue, and nightly on `main`; its `ci` job,
   which waits for the others, is the one check the ruleset requires.
   On a pull request, `scripts/ci-plan.ts` decides from the change's files
-  and the projects Nx finds affected whether it needs Ansible's tests, the
-  blog's smoke test and the end-to-end run, and fails a change that moves
+  and the projects Nx finds affected whether it needs the blog's smoke
+  test and the end-to-end run, and fails a change that moves
   the contract's document without generating the SDK again; the merge
   queue runs every job, so the full suite passes before anything reaches
   `main`. Only a pull request's run is cancelled by a newer commit. Nx's
@@ -254,7 +250,7 @@ several:
   Compile through a script that deletes it, like `main`'s
   `packages/peal-cli/scripts/build.ts`.
 - Pin every dependency to the exact latest release, and commit `bun.lock` with
-  dependency changes, `packages/peal-stacks/ansible/uv.lock` with Python ones.
+  dependency changes.
   `peal-sdk`'s TypeScript is the exception: its generator calls TypeScript
   6's compiler API, which 7 does not have (`packages/peal-sdk/AGENTS.md`).
   Dependabot (`.github/dependabot.yml`) proposes the upgrades weekly, grouped;
@@ -278,15 +274,6 @@ several:
   SDK's `src/generated/openapi.sha256` part. (On `main`: `bun run
   sdk:generate`, with Docker, then `bun run sdk:build`, and CI's `sdks`
   job.)
-- `bun run test` also runs ansible-lint (production profile),
-  `ansible-playbook --syntax-check` and the pytest suite in `tests/` on
-  `packages/peal-stacks/ansible`, through uv (`nx run peal-stacks-ansible:test`). Its release
-  and uptime tests run images in Docker (Postgres's base image, Gatus, Caddy,
-  BusyBox), and skip without Docker. Each of its commands reads stdin from
-  `/dev/null`: Nx gives every task the same stdin, a Node task reading it
-  makes it non-blocking for all of them while it runs, and Ansible then
-  refuses to start ("requires blocking IO"), which ansible-lint reports as
-  "Unable to find a working copy of ansible executable".
 - Define Nx target defaults in [`nx.json`](nx.json) and package targets in
   `project.json`. Declare build dependencies and cache outputs there. Keep
   tests uncached.
@@ -449,8 +436,8 @@ it reads besides, is the docs' environment variables page:
   web app's included. A setting the server's runners read also joins
   `packages/peal-server/src/Docker/RunnerSettings.ts`, or a deployed
   runner never gets it. The blog is the
-  exception: Peal's own, in a profile self-hosters never run, its settings
-  are in its guide and the Ansible README.
+  exception: Peal's own, a service self-hosters never run, its settings
+  are in its guide and the App stack's.
 
 ## Docs and marketing site
 
@@ -542,23 +529,22 @@ it reads besides, is the docs' environment variables page:
 ## Infrastructure
 
 The servers' other rules are in
-[`packages/peal-stacks/ansible/AGENTS.md`](packages/peal-stacks/ansible/AGENTS.md).
+[`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md) and
+each stack's guide.
 
-- Change the servers only through their code: the sandbox's through the
-  Servers, App and Uptime stacks (a plan before every deploy, as each
-  stack's guide says), production's through the playbooks in
-  `packages/peal-stacks/ansible`; SSH
-  is for reading (`sudo peal-compose ps`). Run `site.yml` with `--check
-  --diff` before applying it, and keep every task idempotent: a second run
-  reports no change. The inventory holds placeholders that `peal_preflight`
-  refuses; nothing has been applied yet.
-- Secrets are generated on the server and stay there. Do not copy them (the
-  one exception, a planned move, is in
-  [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md)), print
-  them, or give the server's credentials to other systems, GitHub included:
-  `release.yml` builds the images on the machine running Ansible and uploads
-  them. Credentials outside services issue come from a Git-ignored vault or
-  are written on the server, and Ansible checks them by name only.
+- Change the servers only through their code: the Servers, Environment,
+  App and Uptime stacks, a plan before every deploy, as each stack's
+  guide says. SSH is for reading (`docker service ls`). Every step a stack
+  runs on a server checks before it changes, so a second deploy changes
+  nothing.
+- A secret a stack makes stays in its encrypted state, with a copy in the
+  owner's Proton Pass vault where losing the state would lose data.
+  Credentials outside services issue live in Proton Pass and reach a
+  deploy through Varlock, from the stack's `.env.schema` and its
+  stage's `.env.<stage>` of references (`packages/peal-stacks/AGENTS.md`).
+  Never print them, write them to a file, or give them to other systems,
+  GitHub included: the images are built on the operator's machine and
+  sent to the server over SSH.
 - Changing a server's size or adding any paid resource needs the owner's
   explicit approval.
 

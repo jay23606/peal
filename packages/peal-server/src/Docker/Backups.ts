@@ -38,8 +38,7 @@ export const fullAfterSeconds = 7 * 24 * 3600 - 3600;
  *    (`peal_backup_last_success_timestamp`, from the repository, so a
  *    restart loses nothing) and when the last attempt of this run failed
  *    (`peal_backup_last_failure_timestamp`), the gauges the Telemetry
- *    stack's backup monitors read, under the names the servers Ansible
- *    runs post. On a stage with no collector (`reports` false), it tells
+ *    stack's backup monitors read. On a stage with no collector (`reports` false), it tells
  *    no one.
  *
  * The schedule is the repository's own state, not a clock: a scheduler
@@ -127,8 +126,7 @@ export const schedulerCommand = "base64$IFS-d<<<$PEAL_BACKUP_SCRIPT>/tmp/backups
  * The backups' scheduler: a swarm service on Postgres's own image, beside
  * Postgres on the one node, with its data folder (read-only), its socket
  * and, on a developer's stage, the repository's volume, on the network
- * where the collector takes its reports. What `main`'s Ansible role
- * `peal_backup` did with systemd timers on the host.
+ * where the collector takes its reports.
  */
 export const Backups = Effect.gen(function* () {
   const swarm = yield* Swarm;

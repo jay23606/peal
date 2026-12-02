@@ -121,7 +121,7 @@ From the repository root:
 NX_PARALLEL=2 bun nx run-many -t typecheck,test -p 'peal-domain-*' 'peal-stacks-*' peal-contract peal-sdk peal-ai peal-mcp peal-cli peal-server
 ```
 
-`peal-stacks-*` includes the frozen Pulumi project's and Ansible's tests; the server's store and billing suites and Ansible's start containers. The slow proofs run only with `PEAL_PROVE_SLOW=1` (see "Proofs").
+`peal-stacks-*` includes the frozen Pulumi project's tests; the server's store and billing suites start containers. The slow proofs run only with `PEAL_PROVE_SLOW=1` (see "Proofs").
 
 CI runs them with every other project's, in its `test` and `typecheck` jobs.
 

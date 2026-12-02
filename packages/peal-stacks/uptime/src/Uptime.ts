@@ -15,7 +15,7 @@ import { brandRoot, caddyfile } from "./Caddyfile.ts";
 import { accessSecretsOf, alertingOf, heartbeatSecretOf, monitorConfig, statusConfig } from "./Gatus.ts";
 import { type AlertingSetting, alertingSettings, type UptimeSettings } from "./Settings.ts";
 
-/** Each image pinned by digest, as the Ansible role pinned them. */
+/** Each image, pinned by digest. */
 export const images = {
   gatus: "twinproduction/gatus:v5.38.0@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
   caddy: "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",

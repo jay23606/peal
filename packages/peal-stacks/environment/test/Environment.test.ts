@@ -353,7 +353,7 @@ describe("the backup copy, with its setting on", () => {
   );
 
   it("keeps the lock 14 days above the copy's refresh, and below the lifecycle", () => {
-    // The Ansible project's peal_backup copies a file again once its copy is 21 days old.
+    // A copy is made again once it is 21 days old.
     const refreshDays = 21;
 
     assert.strictEqual(backupCopyLockDays - refreshDays, 14);

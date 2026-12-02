@@ -1,9 +1,0 @@
-# Managed by Ansible (peal-stacks). Reports the RAID arrays' and the disks'
-# health to the collector, once.
-[Unit]
-Description=Report the disks' health to the collector
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/peal-disk-health
-Nice=10

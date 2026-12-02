@@ -26,8 +26,7 @@ export interface AccountSettings {
   readonly forwardedLocals: ReadonlyArray<string>;
   /**
    * The uptime server's name and its status page's, first-level labels of
-   * the domain (the Ansible project's uptime_hostname and
-   * uptime_status_hostname).
+   * the domain.
    */
   readonly uptime: {
     readonly hostname: string;
