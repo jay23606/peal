@@ -28,6 +28,14 @@ export const kindOf = (stage: string, environment: StageEnvironment = process.en
 export type DocsMode = "off" | "static" | "server";
 
 /**
+ * Which of `Memory.ts`'s tables a stage's processes hold to: `small`, for
+ * a server of 4 GB shared with the uptime monitor (the sandbox, and any
+ * stage whose server's size Peal does not know), or `large`, for
+ * production's dedicated server, which carries real load.
+ */
+export type MemorySize = "small" | "large";
+
+/**
  * Everything one kind of stage does differently from another. One code path
  * reads it; nothing below says `if (stage === …)`. It is all public: no
  * secret and no server address belongs here. A secret a stage needs is a
@@ -113,6 +121,8 @@ export interface AppSettings {
    * up and act at once.
    */
   readonly emailVerification: boolean;
+  /** Each process's share of the server's memory (`Memory.ts`). */
+  readonly memory: MemorySize;
 }
 
 /**
@@ -155,6 +165,7 @@ const local = (stage: string): AppSettings => {
     keepData: false,
     testRoutes: true,
     emailVerification: false,
+    memory: "small",
   };
 };
 
@@ -197,6 +208,7 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     keepData: true,
     emailVerification: true,
     testRoutes: false,
+    memory: "small",
   },
   production: {
     kind: "production",
@@ -222,6 +234,8 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     keepData: true,
     emailVerification: true,
     testRoutes: false,
+    // A dedicated server of about 31 GiB, which carries real load.
+    memory: "large",
   },
 };
 
@@ -279,6 +293,9 @@ export const selfHost = (environment: StageEnvironment): AppSettings => {
     keepData: true,
     testRoutes: false,
     emailVerification: true,
+    // Its server's size is the operator's: the 4 GB figures fit the
+    // smallest server it may run on.
+    memory: "small",
   };
 };
 

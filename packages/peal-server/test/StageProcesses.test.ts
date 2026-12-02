@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import { clientAddressHeader, doorCaddyfile, doorPorts } from "../src/Docker/Door.ts";
-import { memoryBudget, nodeHeapMiB, nodeMemoryOptions, stackBudget } from "../src/Docker/Memory.ts";
+import { budgetOf, nodeHeapMiB, nodeMemoryOptions, stackBudget } from "../src/Docker/Memory.ts";
 import { boundSettingNames, optionalSettings } from "../src/Docker/RunnerSettings.ts";
 import { runnerDockerfile } from "../src/Docker/Runtime.ts";
 import { serverEnvironment, settingsOf } from "../src/Docker/Settings.ts";
@@ -126,15 +126,48 @@ describe("the operators' door", () => {
 });
 
 describe("each process's share of the server's memory", () => {
+  const sandbox = settingsOf("sandbox");
+  const production = settingsOf("production");
+  /**
+   * Production's dedicated server has about 31 GiB: the stack keeps well
+   * under half of it, for Docker, the system, the page cache Postgres reads
+   * through, and the old stack's leftovers while it is retired.
+   */
+  const productionCeiling = 13_312;
+
   it("leaves a quarter of a 4 GB server to the system and the uptime monitor beside the stack", () => {
-    expect(stackBudget()).toBeLessThanOrEqual(3072);
-    expect(memoryBudget.tempo).toBeLessThan(592);
+    expect(stackBudget(sandbox)).toBeLessThanOrEqual(3072);
+    expect(budgetOf(sandbox).tempo).toBeLessThan(592);
   });
 
-  it("bounds Node's heap on the Api and in the runners' image", () => {
-    expect(nodeHeapMiB("runner")).toBeLessThan(memoryBudget.runner);
-    expect(runnerDockerfile()).toContain(`ENV NODE_OPTIONS=${nodeMemoryOptions("runner")}`);
-    expect(readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8")).toContain('NODE_OPTIONS: nodeMemoryOptions("api")');
+  it("sizes a developer's stage and a self-hoster's as the sandbox", () => {
+    const selfHosted = settingsOf("ours", {
+      PEAL_STAGE_KIND: "self-host",
+      PUBLIC_URL: "https://peal.example.com",
+      MAIL_FROM: "Peal <notifications@example.com>",
+    });
+    expect(budgetOf(settingsOf("live_synthetic_checkout"))).toStrictEqual(budgetOf(sandbox));
+    expect(budgetOf(selfHosted)).toStrictEqual(budgetOf(sandbox));
+  });
+
+  it("gives production more, within less than half of its dedicated server", () => {
+    expect(stackBudget(production)).toBeGreaterThan(stackBudget(sandbox));
+    expect(stackBudget(production)).toBeLessThanOrEqual(productionCeiling);
+  });
+
+  it("gives production's web app a heap that carries a sweep of its pages", () => {
+    expect(nodeHeapMiB(production, "web")).toBeGreaterThanOrEqual(512);
+  });
+
+  it.each(["sandbox", "production"])("bounds Node's heap on the Api and in the runners' image of the %s stage", (stage) => {
+    const settings = settingsOf(stage);
+    expect(nodeHeapMiB(settings, "runner")).toBeLessThan(budgetOf(settings).runner);
+    expect(runnerDockerfile(settings)).toContain(`ENV NODE_OPTIONS=${nodeMemoryOptions(settings, "runner")}`);
+  });
+
+  it("reads each figure from the stage's own settings", () => {
+    expect(runnerDockerfile(production)).not.toBe(runnerDockerfile(sandbox));
+    expect(readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8")).toContain('NODE_OPTIONS: nodeMemoryOptions(settings, "api")');
   });
 
   it("bounds the collector by size, not by a share of the whole server", () => {

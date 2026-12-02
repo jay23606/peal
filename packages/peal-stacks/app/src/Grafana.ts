@@ -81,7 +81,7 @@ export const Grafana = Effect.gen(function* () {
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false",
       GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false",
       GF_NEWS_NEWS_FEED_ENABLED: "false",
-      ...goMemoryLimit("grafana"),
+      ...goMemoryLimit(settings, "grafana"),
       ...alerting.environment,
     },
     volumes: [{ hostPath: data.name, containerPath: "/var/lib/grafana" }],

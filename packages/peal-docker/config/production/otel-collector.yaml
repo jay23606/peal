@@ -28,7 +28,8 @@ receivers:
 processors:
   # By size, not by a share of the host's memory: a swarm service has no
   # memory limit of its own, so 80% would be of the whole server's. Within
-  # its share (peal-server/src/Docker/Memory.ts, collector: 192 MiB).
+  # its share (peal-server/src/Docker/Memory.ts, collector: 192 MiB on
+  # every stage, production's included, since this file is both's).
   memory_limiter:
     check_interval: 1s
     limit_mib: 150

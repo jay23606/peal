@@ -112,7 +112,7 @@ export const Blog = (inputs: AppInputs) =>
         S3_REGION: "auto",
         BLOG_APP_URL: settings.publicUrl,
         BLOG_DOCS_URL: settings.docsUrl,
-        NODE_OPTIONS: nodeMemoryOptions("blog"),
+        NODE_OPTIONS: nodeMemoryOptions(settings, "blog"),
         ...(mailKey._tag === "Some"
           ? {
               EMAIL_SMTP_HOST: "smtp.resend.com",

@@ -63,7 +63,7 @@ export const Door = Effect.gen(function* () {
     restart: "unless-stopped",
     logDriver: "local",
     logOptions: { "max-size": "10m", "max-file": "3" },
-    memory: dockerMemory("door"),
+    memory: dockerMemory(settings, "door"),
     start: true,
   });
 });

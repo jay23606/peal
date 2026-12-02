@@ -29,7 +29,7 @@ export const Collector = Effect.gen(function* () {
     image: image.imageRef,
     replicas: 1,
     // Its `memory_limiter` holds the pipelines below this (production's `otel-collector.yaml`).
-    environment: goMemoryLimit("collector"),
+    environment: goMemoryLimit(settings, "collector"),
     networks: [
       { name: app.name, aliases: [collectorAlias] },
       { name: store.name, aliases: [collectorAlias] },

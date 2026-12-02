@@ -2,6 +2,7 @@ import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { type Budgeted, goMemoryLimit } from "peal-server/Docker/Memory";
+import { Settings } from "peal-server/Docker/Settings";
 import { ConfigImage } from "./ConfigImage.ts";
 import { Observability } from "./Observability.ts";
 
@@ -26,6 +27,7 @@ export interface StoreProps {
 export const Store = (id: string, props: StoreProps) =>
   Effect.gen(function* () {
     const swarm = yield* Swarm;
+    const settings = yield* Settings;
     const network = yield* Observability;
     const image = yield* ConfigImage(`${id}Image`, props.image);
     const engine = yield* Engine;
@@ -34,7 +36,7 @@ export const Store = (id: string, props: StoreProps) =>
       context: swarm,
       image: image.imageRef,
       replicas: 1,
-      environment: goMemoryLimit(props.memory),
+      environment: goMemoryLimit(settings, props.memory),
       volumes: [{ hostPath: data.name, containerPath: props.data }],
       networks: [{ name: network.name, aliases: [props.alias] }],
       placement: { constraints: ["node.role==manager"] },

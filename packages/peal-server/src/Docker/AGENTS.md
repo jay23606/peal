@@ -46,8 +46,10 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
 - Postgres archives its log and its scheduler backs it up (`Backups.ts`,
   `BackupSettings` in `Postgres.ts`). A swarm service's command is joined
   with spaces on an update: none of its words may hold a space.
-- Each process holds to its share of the server's memory (`Memory.ts`): a
-  new service or process gets a budget there.
+- Each process holds to its share of the server's memory (`Memory.ts`),
+  from the table the stage's settings name (`AppSettings.memory`): a new
+  service or process gets a budget in each table, and a caller reads its
+  figure with the stage's settings, never a fixed one.
 - A runner builds each module it loads apart. Build the models through
   `oncePerProcess` (`OncePerProcess.ts`), as `Peal.ts`'s default export
   does; a cron module (`Crons/<Name>.ts`, one per cron, its `main` the

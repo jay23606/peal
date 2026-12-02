@@ -30,7 +30,7 @@ export const Proxy = Effect.gen(function* () {
     replicas: 1,
     command: command === undefined ? [] : [command],
     args,
-    environment: { ...goMemoryLimit("proxy") },
+    environment: { ...goMemoryLimit(settings, "proxy") },
     networks: [{ name: network.name }],
     ports: [
       { external: 80, internal: 80, mode: "host" },

@@ -38,6 +38,7 @@ const loopback = (internal: number) => ({ external: "127.0.0.1:0", internal });
  */
 export const MailCatcher = Effect.gen(function* () {
   const engine = yield* Engine;
+  const settings = yield* Settings;
   const network = yield* Network;
   const on = (alias: string) => [{ name: network.name, aliases: [alias] }];
   const mailData = yield* Docker.Volume("MailpitData", engine);
@@ -57,7 +58,7 @@ export const MailCatcher = Effect.gen(function* () {
     networks: on("mailpit"),
     ports: [loopback(1025), loopback(8025)],
     healthcheck: { cmd: ["CMD", "/mailpit", "readyz"], ...timing },
-    memory: dockerMemory("mailCatcher"),
+    memory: dockerMemory(settings, "mailCatcher"),
   });
   return mailpit;
 });

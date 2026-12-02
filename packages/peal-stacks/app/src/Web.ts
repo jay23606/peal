@@ -58,7 +58,7 @@ export const Web = Effect.gen(function* () {
       AUTH_IP_HEADERS: settings.tunnel ? "cf-connecting-ip" : "x-forwarded-for",
       PEAL_DOCS_URL: settings.docsUrl,
       // Its heap, within its share of the server (`Memory.ts`).
-      NODE_OPTIONS: nodeMemoryOptions("web"),
+      NODE_OPTIONS: nodeMemoryOptions(settings, "web"),
     },
     networks: [{ name: network.name, aliases: [edgeOrigins.web.alias] }],
     // Next's cache is its one writable place.

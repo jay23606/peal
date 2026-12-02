@@ -359,15 +359,19 @@ environment; read it into a variable, never print it.
 - A swarm service takes no tmpfs, no `no-new-privileges`, no dropped
   capabilities and no memory limit: read-only services get a volume for
   their scratch space, and the rest waits for `Docker.Service`. Until then
-  each process bounds its own memory to its share of a 4 GB server
-  (`peal-server/Docker/Memory`, sized from the sandbox's figures): Go's
-  `GOMEMLIMIT` for Tempo, Loki, Prometheus, Grafana, the collector and the
-  connector, Node's heap for the Api, the runners, the web app, the docs
-  server and the blog, the collector's `memory_limiter` by size, Docker's
-  own limit for the plain containers. A new service gets its budget
-  there, and `test/StageSecrets.test.ts` keeps the sandbox's total
-  (`stackBudget`, the processes its settings run) within three quarters
-  of its server.
+  each process bounds its own memory to its share of the stage's server
+  (`peal-server/Docker/Memory`), from the table its settings name
+  (`AppSettings.memory`): `small`, sized from the sandbox's figures for a
+  4 GB server, for the sandbox, a developer's stage and a self-hoster's;
+  `large` for production's dedicated server. Go's `GOMEMLIMIT` for Tempo,
+  Loki, Prometheus, Grafana, the collector and the connector, Node's heap
+  for the Api, the runners (in their image, which each stage builds with
+  its own), the web app, the docs server and the blog, the collector's
+  `memory_limiter` by size, Docker's own limit for the plain containers.
+  A new service gets its budget in both tables, and the server's tests
+  keep the sandbox's total (`stackBudget`, the processes its settings
+  run) within three quarters of its server and production's under 13 GiB,
+  well under half of its.
 - A swarm service publishes on every address, never the loopback alone, so
   on a server nothing is published. The backups' gauges come from the
   scheduler on the stack's network; the host's own (RAID, SMART) from the

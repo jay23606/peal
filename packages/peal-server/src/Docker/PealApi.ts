@@ -65,7 +65,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
       environment: {
         INDEX_DATABASE_URL: postgres.url as unknown as Redacted.Redacted<string>,
         // Its heap, within its share of the server (`Memory.ts`): a swarm service takes no memory limit.
-        NODE_OPTIONS: nodeMemoryOptions("api"),
+        NODE_OPTIONS: nodeMemoryOptions(settings, "api"),
         // The stage's own settings, which the server reads at start.
         ...serverEnvironment(settings),
       },

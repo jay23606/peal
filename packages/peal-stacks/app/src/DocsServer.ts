@@ -52,7 +52,7 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
         DOCS_ANTHROPIC_API_KEY: apiKey,
         AUTH_IP_HEADERS: "cf-connecting-ip",
         DOCS_TURNSTILE_SECRET_KEY: secretKey,
-        NODE_OPTIONS: nodeMemoryOptions("docsServer"),
+        NODE_OPTIONS: nodeMemoryOptions(settings, "docsServer"),
       },
       networks: [{ name: network.name, aliases: [edgeOrigins.docsServer.alias] }],
       volumes: [{ hostPath: scratch.name, containerPath: "/tmp" }],
