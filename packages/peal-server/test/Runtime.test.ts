@@ -3,7 +3,9 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
+import { budgetOf } from "../src/Docker/Memory.ts";
 import { runnerDockerfile, runtimeDockerfileText } from "../src/Docker/Runtime.ts";
+import { settingsOf } from "../src/Docker/Settings.ts";
 
 // The image the Api and the runners run on carries sharp outside their
 // bundles, at the versions this package installs. No image is built here.
@@ -56,7 +58,7 @@ describe("the runtime image", () => {
   });
 
   it("installs it under /app, beside the bundles, which the runners' image copies in after it", () => {
-    const runner = runnerDockerfile();
+    const runner = runnerDockerfile(budgetOf(settingsOf("sandbox"), 4096));
     expect(runner.indexOf("npm install --prefix /app")).toBeGreaterThan(0);
     expect(runner.indexOf("npm install --prefix /app")).toBeLessThan(runner.indexOf("COPY *.mjs /app/"));
     expect(runner.trimEnd().endsWith('ENTRYPOINT ["node", "/app/runner.mjs"]')).toBe(true);

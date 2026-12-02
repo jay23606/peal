@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { proxyCommand } from "../src/Docker/Edge.ts";
-import { stackBudget } from "../src/Docker/Memory.ts";
+import { budgetOf } from "../src/Docker/Memory.ts";
 import { kindOf, serverEnvironment, settingsOf } from "../src/Docker/Settings.ts";
 
 // What each kind of stage gives the server. The test routes and the fakes
@@ -29,13 +29,13 @@ describe("the stages' settings", () => {
     expect(settingsOf("production").web).toBe(true);
   });
 
-  it("run the web app, the site and the static docs on the sandbox, without the blog, within its 4 GB budget", () => {
+  it("run the web app, the site, the static docs and the blog on the sandbox, within three quarters of a 4 GB server", () => {
     const sandbox = settingsOf("sandbox");
     expect(sandbox.web).toBe(true);
     expect(sandbox.site).toBe(true);
     expect(sandbox.docs).toBe("static");
-    expect(sandbox.blog).toBe(false);
-    expect(stackBudget(sandbox)).toBeLessThanOrEqual(3072);
+    expect(sandbox.blog).toBe(true);
+    expect(budgetOf(sandbox, 4096).stack).toBeLessThanOrEqual(3072);
   });
 });
 
@@ -96,7 +96,9 @@ describe("a self-hoster's stage", () => {
   });
 
   it("gives its proxy a share of the server's memory", () => {
-    expect(stackBudget(settingsOf("ours", given))).toBeGreaterThan(stackBudget(settingsOf("ours", { ...given, PEAL_STAGE_KIND: "" })));
+    const withProxy = budgetOf(settingsOf("ours", given), 8192).stack;
+    const without = budgetOf(settingsOf("ours", { ...given, PEAL_STAGE_KIND: "" }), 8192).stack;
+    expect(withProxy).toBeGreaterThan(without);
   });
 
   it("puts Caddy in front of the web app, at the address people reach, in words free of spaces", () => {

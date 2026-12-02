@@ -3,7 +3,7 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { stackBudget } from "../src/Docker/Memory.ts";
+import { budgetOf } from "../src/Docker/Memory.ts";
 import { boundSettingNames } from "../src/Docker/RunnerSettings.ts";
 import { localSecrets, settingsOf } from "../src/Docker/Settings.ts";
 import { blueskyClientKeysOf, placeholderOf, stageSecrets, tokenKeysOf, whileDeploying } from "../src/Docker/StageSecrets.ts";
@@ -126,7 +126,7 @@ describe("the fronts on a server's stage", () => {
     expect(sandbox.web).toBe(true);
     expect(sandbox.site).toBe(true);
     expect(sandbox.docs).toBe("static");
-    expect(stackBudget(sandbox)).toBeLessThanOrEqual(3072);
+    expect(budgetOf(sandbox, 4096).stack).toBeLessThanOrEqual(3072);
   });
 
   it("run all four in production", () => {
