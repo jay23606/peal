@@ -19,7 +19,7 @@ import {
   parseOperatorHeaders,
 } from "peal-server/Docker/CollectorConfig";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
-import { goMemoryLimit } from "peal-server/Docker/Memory";
+import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
@@ -101,6 +101,7 @@ export const Collector = (destinations: TelemetryDestinations) =>
     const engine = yield* Engine;
     const swarm = yield* Swarm;
     const settings = yield* Settings;
+    const budget = yield* MemoryBudget;
     const { stage } = yield* Stack;
     const app = yield* Network;
     const { axiom } = destinations;
@@ -112,6 +113,7 @@ export const Collector = (destinations: TelemetryDestinations) =>
 
     const config = collectorConfigText({
       telemetry: settings.telemetry,
+      memoryMiB: budget.processes.collector,
       stage,
       axiom: axiom === undefined ? undefined : { edgeUrl: axiom.edgeUrl, datasets: axiom.datasets },
       operator,
@@ -146,7 +148,7 @@ export const Collector = (destinations: TelemetryDestinations) =>
       image: image.imageRef,
       replicas: 1,
       // Its `memory_limiter` holds the pipelines below this (`CollectorConfig`).
-      environment: { ...goMemoryLimit("collector"), ...secrets },
+      environment: { ...goMemoryLimit(budget, "collector"), ...secrets },
       networks: [{ name: app.name, aliases: [collectorAlias] }],
       volumes:
         settings.telemetry === "production" ? [{ hostPath: "/", containerPath: "/hostfs", readOnly: true }] : [],

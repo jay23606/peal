@@ -23,6 +23,7 @@ const axiom = {
 
 const options = (overrides: Partial<CollectorOptions> = {}): CollectorOptions => ({
   telemetry: "production",
+  memoryMiB: 192,
   stage: "sandbox",
   axiom,
   operator: undefined,
@@ -149,18 +150,14 @@ describe("the collector's configuration", () => {
     );
   });
 
-  it("reads the host on a server, and bounds itself by size there and by share on a developer's machine", () => {
+  it("reads the host on a server alone, and bounds itself by its budget's size on every stage", () => {
     const server = collectorConfig(options());
     expect(server.service.pipelines.metrics.receivers).toStrictEqual(["otlp", "host_metrics"]);
-    expect(server.processors.memory_limiter).toStrictEqual({ check_interval: "1s", limit_mib: 150, spike_limit_mib: 40 });
-    const development = collectorConfig(options({ telemetry: "development", stage: "live_someone_peal" }));
+    expect(server.processors.memory_limiter).toStrictEqual({ check_interval: "1s", limit_mib: 153, spike_limit_mib: 38 });
+    const development = collectorConfig(options({ telemetry: "development", stage: "live_someone_peal", memoryMiB: 1310 }));
     expect(development.service.pipelines.metrics.receivers).toStrictEqual(["otlp"]);
     expect(development.receivers).not.toHaveProperty("host_metrics");
-    expect(development.processors.memory_limiter).toStrictEqual({
-      check_interval: "1s",
-      limit_percentage: 80,
-      spike_limit_percentage: 25,
-    });
+    expect(development.processors.memory_limiter).toStrictEqual({ check_interval: "1s", limit_mib: 1048, spike_limit_mib: 262 });
   });
 });
 

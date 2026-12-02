@@ -16,7 +16,7 @@ import { ApiHost } from "./Peal.ts";
 import { Postgres } from "./Postgres.ts";
 import { RuntimeImage } from "./Runtime.ts";
 import { serverStartUp } from "./RunnerSettings.ts";
-import { nodeMemoryOptions } from "./Memory.ts";
+import { MemoryBudget, nodeMemoryOptions } from "./Memory.ts";
 import { behindEdge, serverEnvironment, Settings } from "./Settings.ts";
 
 /** Where the server listens in its container. */
@@ -46,6 +46,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
     const postgres = yield* Postgres;
     const runtime = yield* RuntimeImage;
     const scratch = yield* Docker.Volume("PealApiScratch", yield* Engine);
+    const budget = yield* MemoryBudget;
     // On a server the tunnel's connector (or a self-hoster's Caddy, through the
     // web app) reaches the Api on a network of
     // their own; nothing is published there.
@@ -65,7 +66,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
       environment: {
         INDEX_DATABASE_URL: postgres.url as unknown as Redacted.Redacted<string>,
         // Its heap, within its share of the server (`Memory.ts`): a swarm service takes no memory limit.
-        NODE_OPTIONS: nodeMemoryOptions("api"),
+        NODE_OPTIONS: nodeMemoryOptions(budget, "api"),
         // The stage's own settings, which the server reads at start.
         ...serverEnvironment(settings),
       },
