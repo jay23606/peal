@@ -103,6 +103,7 @@ export const fakeLinkedIn = (
     if (request.headers["linkedin-version"] === undefined) return error(400, "VERSION_MISSING");
     versions.add(request.headers["linkedin-version"]);
     if (method === "GET" && path === "/rest/organizationAcls") {
+      if (request.query.get("q") !== "roleAssignee" || request.query.get("state") !== "APPROVED") return error(400, "ILLEGAL_ARGUMENT");
       const start = Number(request.query.get("start") ?? "0");
       const all = [
         { organization: page, role: "ADMINISTRATOR", roleAssignee: person, state: "APPROVED" },
@@ -114,6 +115,7 @@ export const fakeLinkedIn = (
       return { status: 200, body: { id: 5511, localizedName: "Synthetic Company", vanityName: "synthetic-company" } };
     }
     if (method === "GET" && path === "/rest/organizations") {
+      if (request.query.get("q") !== "vanityName") return error(400, "ILLEGAL_ARGUMENT");
       return request.query.get("vanityName") === "synthetic-company"
         ? { status: 200, body: { elements: [{ id: 5511, localizedName: "Synthetic Company" }] } }
         : { status: 200, body: { elements: [] } };
@@ -220,6 +222,11 @@ export const fakeLinkedIn = (
       };
     }
     if (method === "GET" && path === "/rest/organizationalEntityShareStatistics") {
+      // Rest.li 2.0: the page's URN, and the posts as a list of URNs (`shares=List(urn%3Ali%3Ashare%3A1)`).
+      const listed = /^List\((?<urns>[^()]*)\)$/u.exec(request.query.get("shares") ?? request.query.get("ugcPosts") ?? "")?.groups?.["urns"];
+      if (request.query.get("q") !== "organizationalEntity" || request.query.get("organizationalEntity") !== page || listed === undefined) {
+        return error(400, "ILLEGAL_ARGUMENT");
+      }
       return {
         status: 200,
         body: {
@@ -231,7 +238,7 @@ export const fakeLinkedIn = (
         },
       };
     }
-    if (method === "GET" && path === `/rest/networkSizes/${encodeURIComponent(page)}`) return { status: 200, body: { firstDegreeSize: 1234 } };
+    if (method === "GET" && path === `/rest/networkSizes/${encodeURIComponent(page)}` && request.query.get("edgeType") === "COMPANY_FOLLOWED_BY_MEMBER") return { status: 200, body: { firstDegreeSize: 1234 } };
     return error(404, "NOT_FOUND");
   };
 

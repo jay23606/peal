@@ -1,13 +1,12 @@
 import { maxCount } from "peal-domain-analytics/Metrics";
 import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
+import { findOrganizationalEntityShareStatisticsByOrganizationalEntity, getNetworkSize } from "@distilled.cloud/linkedin/linkedin";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
-import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { encodedUrn, isLinkedInError, isOrganization, linkedinRest } from "./LinkedInRest.ts";
+import { decoded, type Failed, isLinkedInError, isOrganization, linkedinRest } from "./LinkedInRest.ts";
 import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 
 // A company page's metrics on LinkedIn: a post's lifetime organic
@@ -16,7 +15,8 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // followers (`networkSizes`). Both need `rw_organization_admin` and the
 // member's ADMINISTRATOR role. A member's profile has no statistics an app
 // like Peal's may read: unsupported. From the old server's
-// `linkedin-metrics.ts`.
+// `linkedin-metrics.ts`. The SDK's finder lists shares only: a ugcPost's
+// statistics are read over `PlatformHttp` (`LinkedInRest.ts`).
 
 const statisticsScope = "rw_organization_admin";
 const share = /^urn:li:share:\d+$/u;
@@ -65,30 +65,28 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
       });
 
     /** A read's refusal: LinkedIn's own 401 the token's, a 403 the member's role (unsupported), anything else put off. */
-    const refused = (answer: { readonly status: number } & Parameters<typeof isLinkedInError>[0]) =>
-      answer.status === 401 && isLinkedInError(answer)
-        ? Effect.fail(new TokenRefused())
-        : answer.status === 403
-          ? Effect.fail(new Unreadable({ reason: "unsupported" }))
-          : Effect.fail(new PutOff());
+    const refused = (failed: Failed) =>
+      failed._tag !== "Answered"
+        ? new PutOff()
+        : failed.status === 401 && isLinkedInError(failed)
+          ? new TokenRefused()
+          : failed.status === 403
+            ? new Unreadable({ reason: "unsupported" })
+            : new PutOff();
 
     const post = (call: ReadCall & { readonly platformPostId: string }) =>
       Effect.gen(function* () {
         const page = yield* pageOf(call);
         const urn = call.platformPostId;
-        const list = share.test(urn) ? "shares" : ugcPost.test(urn) ? "ugcPosts" : null;
-        if (list === null) return { _tag: "Missing" } satisfies PostFound;
-        const answer = yield* rest
-          .get(
-            call.secret.accessToken,
-            "/rest/organizationalEntityShareStatistics",
-            `q=organizationalEntity&organizationalEntity=${encodedUrn(page)}&${list}=List(${encodeURIComponent(urn)})`,
-          )
-          .pipe(Effect.mapError(() => new PutOff()));
-        if (answer.status !== 200) return yield* refused(answer);
-        const found = bodyAs(Statistics)(answer);
-        if (Option.isNone(found)) return yield* new PutOff();
-        const element = (found.value.elements ?? []).find((each) => (each.share ?? each.ugcPost) === urn);
+        const token = call.secret.accessToken;
+        const read = share.test(urn)
+          ? findOrganizationalEntityShareStatisticsByOrganizationalEntity({ organizationalEntity: page, shares: [urn] }).pipe(rest.sdk(token))
+          : ugcPost.test(urn)
+            ? rest.ugcPostStatistics(token, page, urn)
+            : null;
+        if (read === null) return { _tag: "Missing" } satisfies PostFound;
+        const found = yield* read.pipe(Effect.flatMap(decoded(Statistics)), Effect.mapError(refused));
+        const element = (found.elements ?? []).find((each) => (each.share ?? each.ugcPost) === urn);
         // "Shares that are not returned can be assumed to have counts of 0 for all statistics."
         const statistics = element?.totalShareStatistics ?? {};
         const likes = given(statistics.likeCount ?? 0);
@@ -114,13 +112,12 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
     const socialAccount = (call: ReadCall) =>
       Effect.gen(function* () {
         const page = yield* pageOf(call);
-        const answer = yield* rest
-          .get(call.secret.accessToken, `/rest/networkSizes/${encodedUrn(page)}`, "edgeType=COMPANY_FOLLOWED_BY_MEMBER")
-          .pipe(Effect.mapError(() => new PutOff()));
-        if (answer.status !== 200) return yield* refused(answer);
-        const found = bodyAs(NetworkSize)(answer);
-        if (Option.isNone(found)) return yield* new PutOff();
-        return { counters: { followers: given(found.value.firstDegreeSize), following: null, posts: null }, days: [] };
+        const found = yield* getNetworkSize({ networkSizeId: page, edgeType: "COMPANY_FOLLOWED_BY_MEMBER" }).pipe(
+          rest.sdk(call.secret.accessToken),
+          Effect.flatMap(decoded(NetworkSize)),
+          Effect.mapError(refused),
+        );
+        return { counters: { followers: given(found.firstDegreeSize), following: null, posts: null }, days: [] };
       });
 
     const adapter: MetricsAdapter = { post, socialAccount };

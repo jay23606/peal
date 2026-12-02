@@ -22,9 +22,10 @@ export interface LinkedInSettings {
   readonly pages: OAuthClient | null;
   /** The versioned REST API's origin: `https://api.linkedin.com`. */
   readonly api: URL;
-  /** The sign-in page and the token endpoint. */
+  /** The sign-in page. */
   readonly authorization: URL;
-  readonly token: URL;
+  /** The origin of LinkedIn's OAuth endpoints: the SDK's token call goes to its `/oauth/v2/accessToken`. */
+  readonly oauth: URL;
   readonly version: string;
   /** Whether the inbox reads LinkedIn (`PEAL_INBOX_PLATFORMS`): the pages' sign-in then asks the comment scopes. */
   readonly inbox: boolean;
@@ -59,7 +60,7 @@ export const linkedinSettings = Effect.gen(function* () {
     pages,
     api: new URL("https://api.linkedin.com"),
     authorization: new URL("https://www.linkedin.com/oauth/v2/authorization"),
-    token: new URL("https://www.linkedin.com/oauth/v2/accessToken"),
+    oauth: new URL("https://www.linkedin.com"),
     version,
     inbox: inboxPlatforms.split(",").some((name) => name.trim() === "linkedin"),
     dailyCommentCalls: { app, perMember },

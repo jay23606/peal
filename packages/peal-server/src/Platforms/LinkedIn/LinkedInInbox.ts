@@ -10,7 +10,7 @@ import { QuotaLedger as QuotaLedger } from "../Google/Quota.ts";
 import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import * as Layer from "effect/Layer";
-import { encodedUrn, isLinkedInError, isOrganization, linkedinRest } from "./LinkedInRest.ts";
+import { answeredOf, type CommentsPage, isLinkedInError, isOrganization, linkedinRest } from "./LinkedInRest.ts";
 import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 
 // A LinkedIn company page's comments under its posts, for the inbox: the
@@ -29,7 +29,9 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // (`Google/Quota.ts`, `platforms.quota_days`), which every runner of a
 // cluster shares, never in a process's memory. A member's
 // profile has no comments Peal may read. From the old server's
-// `linkedin-engagement.ts`.
+// `linkedin-engagement.ts`. Both calls are over `PlatformHttp`
+// (`LinkedInRest.ts`): the SDK's comment list takes no `start` or `count`,
+// and it cannot write a comment's URN in a path.
 
 /** The ledger's buckets for LinkedIn's comment calls: the app's day, and each member's. */
 export const linkedinCommentBuckets = { app: "linkedin.comments.app", member: "linkedin.comments.member" } as const;
@@ -39,21 +41,7 @@ const listPages = 10;
 const keptFor = Duration.hours(24);
 const clockSkew = Duration.minutes(1);
 
-const Comment = Schema.Struct({
-  actor: Schema.optional(Schema.String),
-  commentUrn: Schema.optional(Schema.String),
-  id: Schema.optional(Schema.String),
-  parentComment: Schema.optional(Schema.String),
-  created: Schema.optional(Schema.Struct({ time: Schema.optional(Schema.Number) })),
-  message: Schema.optional(Schema.Struct({ text: Schema.optional(Schema.String) })),
-  commentsSummary: Schema.optional(
-    Schema.Struct({ aggregatedTotalComments: Schema.optional(Schema.Number), totalFirstLevelComments: Schema.optional(Schema.Number) }),
-  ),
-});
-const Page = Schema.Struct({
-  elements: Schema.Array(Comment),
-  paging: Schema.optional(Schema.Struct({ total: Schema.optional(Schema.Number) })),
-});
+type Comment = CommentsPage["elements"][number];
 const Made = Schema.Struct({ commentUrn: Schema.optional(Schema.String) });
 
 /** The thread inside a comment's URN, `urn:li:comment:(<thread>,<id>)`: what a reply names as its `object`. */
@@ -95,36 +83,38 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         return yield* ledger.spend({ bucket: linkedinCommentBuckets.app, day, units: 1, allowance: settings.dailyCommentCalls.app });
       });
 
-    type Listed = { readonly _tag: "Listed"; readonly comments: ReadonlyArray<typeof Comment.Type>; readonly whole: boolean } | { readonly _tag: "Gone" } | { readonly _tag: "Stopped"; readonly comments: ReadonlyArray<typeof Comment.Type> };
+    type Listed = { readonly _tag: "Listed"; readonly comments: ReadonlyArray<Comment>; readonly whole: boolean } | { readonly _tag: "Gone" } | { readonly _tag: "Stopped"; readonly comments: ReadonlyArray<Comment> };
 
     /** One list of comments, every page of it, within the day's calls. */
     const listOf = (secret: Secret, urn: string, at: DateTime.Utc): Effect.Effect<Listed, InboxRefused> =>
       Effect.gen(function* () {
-        const comments: Array<typeof Comment.Type> = [];
+        const comments: Array<Comment> = [];
         for (let page = 0; page < listPages; page += 1) {
           if (!(yield* spendCall(secret, at))) return { _tag: "Stopped", comments } satisfies Listed;
-          const answer = yield* rest
-            .get(secret.accessToken, `/rest/socialActions/${encodedUrn(urn)}/comments`, `start=${comments.length}&count=${pageSize}`)
-            .pipe(Effect.option);
-          if (Option.isNone(answer)) return { _tag: "Stopped", comments } satisfies Listed;
-          const { status } = answer.value;
-          if (status === 401 && isLinkedInError(answer.value)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
-          // A post or comment LinkedIn no longer has: its own 404.
-          if (status === 404 && isLinkedInError(answer.value)) return page === 0 ? ({ _tag: "Gone" } satisfies Listed) : ({ _tag: "Listed", comments, whole: true } satisfies Listed);
-          if (status !== 200) return { _tag: "Stopped", comments } satisfies Listed;
-          const body = bodyAs(Page)(answer.value);
-          if (Option.isNone(body)) return { _tag: "Stopped", comments } satisfies Listed;
-          comments.push(...body.value.elements);
-          const total = body.value.paging?.total;
+          const answer = yield* rest.comments(secret.accessToken, urn, comments.length, pageSize).pipe(
+            Effect.map((listed): { readonly ok: true; readonly listed: CommentsPage } => ({ ok: true, listed })),
+            Effect.catch((failed) => Effect.succeed({ ok: false as const, failed })),
+          );
+          if (!answer.ok) {
+            const { failed } = answer;
+            if (failed._tag !== "Answered") return { _tag: "Stopped", comments } satisfies Listed;
+            if (failed.status === 401 && isLinkedInError(failed)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
+            // A post or comment LinkedIn no longer has: its own 404.
+            if (failed.status === 404 && isLinkedInError(failed)) return page === 0 ? ({ _tag: "Gone" } satisfies Listed) : ({ _tag: "Listed", comments, whole: true } satisfies Listed);
+            return { _tag: "Stopped", comments } satisfies Listed;
+          }
+          const { elements, paging } = answer.listed;
+          comments.push(...elements);
+          const total = paging?.total;
           // Only an empty page, or the total LinkedIn gave, ends a list: a short page may be one LinkedIn capped.
-          if (body.value.elements.length === 0 || (total !== undefined && comments.length >= total)) {
+          if (elements.length === 0 || (total !== undefined && comments.length >= total)) {
             return { _tag: "Listed", comments, whole: true } satisfies Listed;
           }
         }
         return { _tag: "Listed", comments, whole: false } satisfies Listed;
       });
 
-    const readingOf = (comment: typeof Comment.Type, page: string, parentId: string | null): ReadComment | null => {
+    const readingOf = (comment: Comment, page: string, parentId: string | null): ReadComment | null => {
       const urn = comment.commentUrn ?? "";
       const time = comment.created?.time;
       if (urn === "" || time === undefined) return null;
@@ -179,8 +169,9 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         const page = secret.account?.id ?? "";
         const thread = threadOf(platformCommentId);
         if (!isOrganization(page) || thread === null) return yield* new InboxRefused({ reason: "refused" });
+        // A comment under a comment: written over `PlatformHttp`, since the SDK cannot put its URN in a path.
         const answer = yield* rest
-          .post(secret.accessToken, `/rest/socialActions/${encodedUrn(platformCommentId)}/comments`, {
+          .commentUnder(secret.accessToken, platformCommentId, {
             actor: page,
             object: thread,
             parentComment: platformCommentId,
@@ -195,7 +186,7 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         if (answer.status >= 200 && answer.status < 300) return sentOf(answer);
         // LinkedIn failed on the reply itself: it may be there.
         if (answer.status >= 500) return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
-        if (answer.status === 401 && isLinkedInError(answer)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
+        if (answer.status === 401 && isLinkedInError(answeredOf(answer, Date.now()))) return yield* new InboxRefused({ reason: "reconnectNeeded" });
         if (answer.status === 429) return yield* new InboxRefused({ reason: "rateLimited" });
         return yield* new InboxRefused({ reason: answer.status === 404 ? "commentGone" : "refused" });
       });

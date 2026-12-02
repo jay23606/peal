@@ -34,7 +34,7 @@ const settings: LinkedInSettings = {
   pages: { clientId: apps.pages.id, clientSecret: Redacted.make(apps.pages.secret) },
   api: new URL(api),
   authorization: new URL(`${www}/oauth/v2/authorization`),
-  token: new URL(`${www}/oauth/v2/accessToken`),
+  oauth: new URL(www),
   version: "202610",
   inbox: true,
   dailyCommentCalls: { app: 200, perMember: 40 },

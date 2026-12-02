@@ -120,8 +120,9 @@ ported; this guide is how to port the others onto the same pattern.
 - Where `@distilled.cloud` publishes an SDK for the platform, the adapter
   calls it, and writes no request of its own. Bluesky is the example
   (`Bluesky/Xrpc.ts`, `Bluesky/BlueskyAdapter.ts`). The SDK goes in
-  `package.json` pinned to the commit the other distilled packages are on;
-  `scripts/upstream-builds.ts` then moves it with them.
+  `package.json` pinned to the commit the other distilled packages are on,
+  or by its content (`…/-/<sha256>.tgz`) when that commit has no build of
+  it yet (`linkedin`); `scripts/upstream-builds.ts` then moves it with them.
 - One way to call an SDK: `withSdk` from `SdkHttp.ts`, piped onto every
   SDK call. It gives the SDK the guarded client (`SdkHttp`), its
   `Credentials` with the value you pass, its `Retry` set to none, core's
@@ -183,9 +184,11 @@ ported; this guide is how to port the others onto the same pattern.
   the record key or idempotency key a call is made under, `resume`'s
   lookup, the journal's dispatch step, the refusals and what marks an
   account.
-- Where no SDK exists (Mastodon, LinkedIn, TikTok, Pinterest, Snapchat,
-  the sites), the adapter keeps the hand-written requests over `PlatformHttp`
-  and `Exchange.ts`, as Mastodon does.
+- Where no SDK exists (Mastodon, TikTok, Pinterest, Snapchat, the sites),
+  the adapter keeps the hand-written requests over `PlatformHttp` and
+  `Exchange.ts`, as Mastodon does. Where the SDK cannot make a call yet, that
+  call alone is written over `PlatformHttp`, beside the SDK's helper, saying
+  what the SDK lacks (`LinkedIn/LinkedInRest.ts`).
 - A fake server answers as the platform documents, `$type`s and required
   fields included: the SDK checks the shape the fake answers.
 
@@ -419,9 +422,14 @@ missing); YouTube, Google Business Profile and Google Ads `gcp`
 account and information APIs, `googleads_v26` without its developer-token
 header); Discord `discord` (webhook calls carry no files); Telegram
 `telegram`; Slack `slack`; Threads `meta-threads` (containers, publish,
-replies, insights, long-lived token exchange and refresh). None for
-LinkedIn, TikTok, Pinterest, Snapchat or the sites: those stay
-hand-written over `PlatformHttp`.
+replies, insights, long-lived token exchange and refresh); LinkedIn
+`linkedin` (posts, the Images, Videos and Documents uploads, comments,
+organizations and their ACLs, share statistics, network sizes, OpenID's
+userinfo and the OAuth token endpoint, in Rest.li 2.0; its comment list
+takes no `start` or `count`, its statistics finder no `ugcPosts`, and a
+comment's URN in a path keeps its parentheses, so those calls stay over
+`PlatformHttp`). None for TikTok, Pinterest, Snapchat or the sites: those
+stay hand-written over `PlatformHttp`.
 
 The websites (WordPress, DEV, Hashnode, WordPress.com) are the blogs
 model's `Site`, not this contract's `publish`: their adapter shares
