@@ -41,7 +41,7 @@ Read the guide of the project a change touches:
   what Peal holds at Axiom, per stage: the datasets, the ingest token,
   which the App stage of the same kind reads, the notifiers and the
   monitors. Stages `sandbox` and `production`, profile `peal`, each with
-  its own deploy token (`<stage>.pass.env`), on Axiom Cloud's paid plan.
+  its own deploy token (`.env.<stage>`, Varlock), on Axiom Cloud's paid plan.
 - [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
   Peal's own Alchemy providers for PostHog and Resend, over the
   `@distilled.cloud` SDKs.
@@ -51,9 +51,21 @@ A new stack or tool gets a folder and an Nx project of its own
 
 A secret a stack makes stays in its encrypted state, with a copy in the
 owner's Proton Pass vault where losing the state would lose data (`App
-stack · <stage>`, `app/scripts/keep-secrets.ts`). A credential an outside
-service issues lives in Proton Pass alone, and reaches a deploy through
-the stack's `*.pass.env` references (`pass-cli run --env-file …`), into
-alchemy's environment and nowhere else: never a file, GitHub or a chat.
-Production's deploy reads every setting that way
-(`app/production.pass.env`, `app/scripts/production.sh`).
+stack · <stage>`, `app/scripts/keep-secrets.ts`), and production's
+deploy reads every setting from there through Varlock (`app/.env.production`,
+`app/scripts/production.sh`): never a copy in a file, GitHub or a chat.
+The move to the App stack carried one value from the old server, EmDash's
+key, piped from the SSH session into the owner's Proton Pass vault and
+given to the stack from there ([`app/CUTOVER.md`](app/CUTOVER.md)).
+A stack that reads settings from Proton Pass does it through Varlock
+(varlock.dev) and its Proton Pass plugin, never `pass-cli run` and a
+file of references: a `.env.schema` declares each setting (sensitive by
+default), and `.env.<stage>` holds the stage's values, plain or
+`protonPass("pass://Peal/<item>/<field>")`, with `ALCHEMY_STAGE` as the
+environment flag, which Alchemy reads too. Run a command with `varlock
+run --inject vars` (no blob of every value for the processes it starts),
+and `--filter` by tag when a command needs only some of them (the App
+stack's guide, "The settings' files"). A program that reads its settings
+through Effect's `Config` gets it generated from the schema by Varlock's
+Effect plugin, as the Telemetry stack does. `.varlock/config.json` at the
+repository's root turns Varlock's usage telemetry off.
