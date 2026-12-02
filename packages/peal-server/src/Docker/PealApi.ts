@@ -16,6 +16,7 @@ import { ApiHost } from "./Peal.ts";
 import { Postgres } from "./Postgres.ts";
 import { RuntimeImage } from "./Runtime.ts";
 import { serverStartUp } from "./RunnerSettings.ts";
+import { serviceNameOf } from "./ServiceNames.ts";
 import { MemoryBudget, nodeMemoryOptions } from "./Memory.ts";
 import { behindEdge, serverEnvironment, Settings } from "./Settings.ts";
 
@@ -53,6 +54,8 @@ export default class PealApi extends Docker.Service<PealApi>()(
     const edge = behindEdge(settings) ? yield* EdgeNetwork(edgeOrigins.api.network) : undefined;
     return {
       context: swarm,
+      // Named for what it runs (`ServiceNames.ts`).
+      name: yield* serviceNameOf("api"),
       main: import.meta.url,
       // Node, with sharp's C++ runtime and ffprobe (`Runtime.ts`).
       image: runtime.imageRef,

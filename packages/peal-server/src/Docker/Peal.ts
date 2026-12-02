@@ -19,6 +19,7 @@ import { oncePerProcess } from "./OncePerProcess.ts";
 import { Database, Network } from "./Postgres.ts";
 import { RunnerSettings, whileDeployingServer } from "./RunnerSettings.ts";
 import { runnerDockerfile } from "./Runtime.ts";
+import { serviceNameOf } from "./ServiceNames.ts";
 
 /**
  * Two runners on the swarm, for both models, on Postgres's network, on the
@@ -28,7 +29,9 @@ import { runnerDockerfile } from "./Runtime.ts";
  */
 export const Pool = Layer.unwrap(
   Effect.gen(function* () {
-    const options = { replicas: 2, databaseConnections: 5 };
+    // Named for what it runs (`ServiceNames.ts`), at deploy and in each
+    // runner alike: the gateway's address and the runners' peers are this name.
+    const options = { name: yield* serviceNameOf("runner"), replicas: 2, databaseConnections: 5 };
     if (globalThis.__ALCHEMY_RUNTIME__) {
       return ClusterDocker.SwarmPool("Runners", options);
     }
