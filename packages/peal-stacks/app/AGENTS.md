@@ -49,9 +49,6 @@ logs`. The collector's configuration is written at deploy, as TypeScript
 (`peal-server/Docker/CollectorConfig`): every record names its stage
 (`deployment.environment.name`) and none keeps a client's address; on a
 server it also reads the host's metrics, with `/` mounted at `/hostfs`.
-The development compose stack and the old server still mount
-`peal-docker`'s `otel-collector.yaml` files and run their own stores: the
-App stack reads none of them.
 
 Until 2026-12-02 the stack also ran Tempo, Loki, Prometheus and Grafana,
 with Grafana's alert rules. The deploy that removed them deleted their
@@ -63,7 +60,8 @@ stages' history is Axiom's from 2026-12-02 on.
 A local stage adds the development services (`src/DevServices.ts`): Mailpit,
 the S3 store (SeaweedFS) with its bucket and the payment provider's mock,
 plain containers on the loopback address, which the server reaches on its
-network. `alchemy deploy` replaces `nx run peal-docker:up`. The stage
+network, the same images the development stack runs
+(`packages/peal-stacks/dev`). The stage
 publishes the Api on a port of its own (20000 to 29999, from the stage's
 name), and the development services on ports Docker picks;
 the deploy prints them.
@@ -86,11 +84,12 @@ connector (`src/Tunnel.ts`), the mail catcher (Mailpit, `MailCatcher` in
 door (`src/Door.ts`), the site and the docs as static files
 (`Site.ts`), the docs server (`DocsServer.ts`), the blog with its database
 and role on the stack's Postgres (`Blog.ts`), and the web app (`Web.ts`).
-Their images build from `packages/peal-docker` (`web`, `static`, `docs`,
-`blog`), each installing the workspace packages its package depends on,
-the domain models' among them (`peal-docker/test/images-workspace.test.ts`
-follows them), and are tagged by the committed trees they build from:
-the Dockerfile, `.dockerignore` and every path its `COPY` lines read, the
+Their images build from the repository's root (`images/web.ts`,
+`static.ts`, `docs.ts`, `blog.ts`; Images below), each installing the
+workspace packages its package depends on, the domain models' among them
+(`test/ImagesWorkspace.test.ts` follows them), and are tagged by the
+committed trees they build from: the module that writes the Dockerfile,
+`.dockerignore` and every path its `COPY` lines read, the
 root's `package.json`, `bun.lock`, `patches` and `tsconfig.base.json`
 among them (`RepositoryImage.ts`, `test/RepositoryImage.test.ts`). A
 stage whose image sources hold uncommitted changes is refused: the tag

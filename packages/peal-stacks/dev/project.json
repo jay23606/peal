@@ -1,7 +1,8 @@
 {
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "name": "peal-docker",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "peal-stacks-dev",
   "projectType": "application",
+  "tags": ["alchemy"],
   "targets": {
     "typecheck": {
       "command": "tsc --noEmit",
@@ -16,23 +17,16 @@
       }
     },
     "up": {
-      "command": "docker compose up --detach --wait",
+      "command": "alchemy deploy --stage local --yes && bun scripts/wait.ts",
       "options": {
         "cwd": "{projectRoot}"
       }
     },
     "down": {
-      "command": "docker compose down",
+      "command": "alchemy destroy --stage local --yes",
       "options": {
         "cwd": "{projectRoot}"
       }
-    },
-    "logs": {
-      "command": "docker compose logs --follow",
-      "options": {
-        "cwd": "{projectRoot}"
-      },
-      "continuous": true
     }
   }
 }

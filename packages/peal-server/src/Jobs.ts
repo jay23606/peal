@@ -85,8 +85,8 @@ export type JobServices = (typeof jobs)[JobName] extends Job<infer R> ? R : neve
 
 /**
  * When each cron last finished a run, in seconds since the epoch, by
- * `cron` (not `job`, which Prometheus takes from the process's name): a
- * state Grafana's rules read to tell a cron that stopped running
+ * `cron` (not `job`, which a metrics store may take from the process's
+ * name): what tells a cron that stopped running
  * (`peal_cron_last_success`).
  */
 export const cronLastSuccess = Metric.gauge("peal.cron.last_success", {

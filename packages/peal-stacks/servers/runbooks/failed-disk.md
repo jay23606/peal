@@ -1,12 +1,12 @@
 # A failed disk
 
 Production's two SSDs are mirrored by Linux software RAID: `md0` holds
-`/boot` and `md1` holds `/`, each on a partition of both disks. Grafana
-alerts when an array is degraded (`peal-raid-degraded`: one of its disks
-is gone and it runs on the other alone) and when a disk reports that it
-is failing (`peal-disk-failing`: its SMART status says so, or a prefail
-attribute is at its threshold). The rules are the App stack's
-(`peal-server/grafana/alerting/rules.yaml`); the reports are the server's
+`/boot` and `md1` holds `/`, each on a partition of both disks. Axiom
+alerts when an array is degraded (`raid-degraded`: one of its disks is
+gone and it runs on the other alone) and when a disk reports that it is
+failing (`disk-failing`: its SMART status says so, or a prefail attribute
+is at its threshold). The monitors are the Telemetry stack's
+(`packages/peal-stacks/telemetry/src/Monitors.ts`); the reports are the server's
 own timer, `peal-disk-health`, which the Servers stack's configuration
 installs (`src/Host/DiskHealth.ts`). Either way the server still runs, on
 borrowed time: on production's offer the hosting company does not
@@ -31,7 +31,7 @@ stop (the rules stay quiet without data, as they must on the sandbox):
    systemctl status peal-disk-health
    ```
 
-2. In Grafana's Explore, on Prometheus, `peal_host_raid_arrays`,
+2. In Axiom, on production's metrics dataset, `peal_host_raid_arrays`,
    `peal_host_raid_degraded` and `peal_host_disks_failing` each have a
    point in the last 15 minutes: two arrays, none degraded, no disk
    failing.

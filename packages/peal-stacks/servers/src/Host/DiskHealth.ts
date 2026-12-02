@@ -4,8 +4,8 @@ import type { HostFile } from "./Baseline.ts";
 const collectorLabels = ["alchemy::stack=App", "alchemy::id=Collector"];
 
 /**
- * Reports the disks' health to the collector, as three gauges Grafana's
- * rules read (`peal-server/grafana/alerting/rules.yaml`): how many md
+ * Reports the disks' health to the collector, as three gauges the
+ * Telemetry stack's monitors read at Axiom (`telemetry/src/Monitors.ts`): how many md
  * arrays the server has, how many are degraded, and how many whole disks
  * smartctl says are failing. Neither mdadm nor smartd can say so: they
  * mail root, and the server has no mail transport. It reads the kernel's
@@ -96,7 +96,7 @@ export const diskHealthService: HostFile = {
   ].join("\n"),
 };
 
-/** Every 15 minutes from 5 after boot: Grafana's rules read the last 45 minutes, so one lost report alerts nobody. */
+/** Every 15 minutes from 5 after boot: the monitors read the last 45 minutes, so one lost report alerts nobody. */
 export const diskHealthTimer: HostFile = {
   path: "/etc/systemd/system/peal-disk-health.timer",
   mode: "644",

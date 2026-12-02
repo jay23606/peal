@@ -117,17 +117,6 @@
         "vitest": "5.1.1",
       },
     },
-    "packages/peal-docker": {
-      "name": "peal-docker",
-      "devDependencies": {
-        "@types/bun": "1.4.5",
-        "effect": "4.1.7",
-        "peal-contract": "workspace:*",
-        "typescript": "7.0.2",
-        "vitest": "5.1.1",
-        "yaml": "2.9.1",
-      },
-    },
     "packages/peal-docs": {
       "name": "peal-docs",
       "dependencies": {
@@ -573,6 +562,7 @@
         "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
         "effect": "4.1.7",
         "peal-server": "workspace:*",
+        "peal-stacks-dev": "workspace:*",
         "peal-stacks-environment": "workspace:*",
         "peal-stacks-servers": "workspace:*",
         "peal-stacks-telemetry": "workspace:*",
@@ -592,6 +582,20 @@
       },
       "devDependencies": {
         "@effect/platform-node": "4.1.7",
+        "@effect/vitest": "4.1.7",
+        "@types/node": "26.6.6",
+        "typescript": "7.0.2",
+        "vitest": "5.1.1",
+      },
+    },
+    "packages/peal-stacks/dev": {
+      "name": "peal-stacks-dev",
+      "dependencies": {
+        "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/29465ef",
+        "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
+        "effect": "4.1.7",
+      },
+      "devDependencies": {
         "@effect/vitest": "4.1.7",
         "@types/node": "26.6.6",
         "typescript": "7.0.2",
@@ -3716,8 +3720,6 @@
 
     "peal-contract": ["peal-contract@workspace:packages/peal-contract"],
 
-    "peal-docker": ["peal-docker@workspace:packages/peal-docker"],
-
     "peal-docs": ["peal-docs@workspace:packages/peal-docs"],
 
     "peal-domain-access": ["peal-domain-access@workspace:packages/peal-domain/access"],
@@ -3771,6 +3773,8 @@
     "peal-stacks-app": ["peal-stacks-app@workspace:packages/peal-stacks/app"],
 
     "peal-stacks-cli-image": ["peal-stacks-cli-image@workspace:packages/peal-stacks/cli-image"],
+
+    "peal-stacks-dev": ["peal-stacks-dev@workspace:packages/peal-stacks/dev"],
 
     "peal-stacks-environment": ["peal-stacks-environment@workspace:packages/peal-stacks/environment"],
 
