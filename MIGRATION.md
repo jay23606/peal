@@ -288,7 +288,8 @@ a policy or a decision inside it. The fifteen are the starting point (see "Start
   and runs a script at first boot. What changes on a running host later
   (a package upgrade policy, a new administrator's key, a failed disk) has
   no resource: either the server is replaced by a new one made from the new
-  script, or a small Ansible project stays for it.
+  script, or a stack runs idempotent steps over SSH (the Servers stack's
+  `Host`, which replaced the Ansible project).
 - **Backups.** pgBackRest, its schedule, the copy and the restore runbooks
   have no resource. They stay as they are until they move into a container
   of the `App` stack.
@@ -432,12 +433,9 @@ the format check, the secrets scan, and the end-to-end suite (23 journeys,
 
 ### Production
 
-Not moved. Production still runs `main`'s server through Ansible and
-Compose. `packages/peal-stacks/app/CUTOVER.md` is the runbook: what the
-owner sets up first (the production server in the Servers stack's state,
-the hosting company's credential in the `peal` profile, the backup
-passphrase in the vault), the day's steps, the way back. Production starts
-with an empty database: there are no customers to move.
+Moved on 2026-12-01: production runs the App stack's `production` stage
+(`packages/peal-stacks/app/CUTOVER.md`, the runbook that moved it). The
+Ansible project that ran the old release is deleted (2026-12-02).
 
 ### The sandbox
 
@@ -507,10 +505,7 @@ recorded with its reasons in the reports kept beside the inventories
 A parked check is switched off in one named place and comes back when the
 thing it needs exists again.
 
-| What                                                                             | Where it is parked                                                                             | Why                                       | What brings it back                          |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------- |
-| `peal-load`: typegen, typecheck, test, build                                     | The Nx tag `parked` in its `project.json`; the root scripts and CI pass `--exclude=tag:parked` | It drives the old server                  | Porting it to the new server                 |
-| Lint and format of `peal-load`                                                   | `parked` in `oxfmt.config.ts`, `"**"` in its `oxlint.config.ts`                                | Same                                      | Same                                         |
-| Ansible: the test that the sandbox lets through every address the platforms call | `--deselect` in `packages/peal-stacks/ansible/pyproject.toml`                                  | It runs a script of the old server        | Production's cutover, which retires the role |
-| Ansible: the test that the tunnel takes the codes the server issues              | Same file                                                                                      | It reads the old server's short-code file | Same                                         |
-| Ansible: the two tests that the release migrates the server's database           | Same file                                                                                      | They apply the old server's migrations    | Same                                         |
+| What                                         | Where it is parked                                                                             | Why                      | What brings it back          |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------ | ---------------------------- |
+| `peal-load`: typegen, typecheck, test, build | The Nx tag `parked` in its `project.json`; the root scripts and CI pass `--exclude=tag:parked` | It drives the old server | Porting it to the new server |
+| Lint and format of `peal-load`               | `parked` in `oxfmt.config.ts`, `"**"` in its `oxlint.config.ts`                                | Same                     | Same                         |

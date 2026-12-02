@@ -1,8 +1,8 @@
 import type { AlertingSetting, Check, UptimeSettings, WatchedEnvironment } from "./Settings.ts";
 
 /**
- * Gatus's two configurations, as the Ansible role's templates wrote them
- * (`config.yaml.j2`, `status-config.yaml.j2`), as JSON, which Gatus reads
+ * Gatus's two configurations, the monitor's and the status page's, as
+ * JSON, which Gatus reads
  * as the YAML it is. They hold no secret: Gatus replaces each `${NAME}`
  * with its container's environment, which the stack fills at deploy.
  */

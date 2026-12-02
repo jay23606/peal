@@ -13,8 +13,7 @@ const escapeRegex = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\
  * Encrypt certificate for each name through the TLS-ALPN challenge, so
  * port 80 stays closed. On the monitor's name it takes the heartbeats and
  * answers 404 to anything else; on the status page's name it serves the
- * status page's Gatus, read-only, as the Ansible role's `Caddyfile.j2`,
- * `routes.caddy.j2` and `status.caddy.j2` did.
+ * status page's Gatus, read-only.
  */
 export const caddyfile = (settings: UptimeSettings): string => {
   const readers = settings.environments

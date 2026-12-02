@@ -17,9 +17,8 @@ export const jurisdiction = "eu";
 /**
  * The backup copy: how long the lock keeps every object from an overwrite
  * or a deletion, whoever holds a key, the server's included; and when the
- * lifecycle deletes an object, longer than the lock. The Ansible project's
- * peal_backup role copies a file again once its copy is 21 days old, so a
- * 35-day lock keeps 14 days more at least; 7 weeks lets a copy outlive the
+ * lifecycle deletes an object, longer than the lock. A copy is made again
+ * once it is 21 days old, so a 35-day lock keeps 14 days more at least; 7 weeks lets a copy outlive the
  * refresh that replaces it.
  */
 export const backupCopyLockDays = 35;

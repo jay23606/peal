@@ -21,7 +21,6 @@ packages/peal-site/changelog.json
 .nx/
 .venv/
 __pycache__/
-.ansible/
 .e2e/
 .cache/
 # Claude Code's local state and worktrees; its shared settings (Trail-code's
@@ -38,13 +37,10 @@ __pycache__/
 # Secrets and local data
 .env*
 !.env.example
-vault.yml
 *.pem
 *.key
 *.p12
 .local/
-# A host's settings that stay on the machine running Ansible (peal-stacks README)
-packages/peal-stacks/ansible/inventory/host_vars/*/local.yml
 
 # Alchemy's local cache and state, per folder it is run from
 .alchemy/

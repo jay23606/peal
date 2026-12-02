@@ -76,8 +76,7 @@ export const PostgresReadiness = <E, R>(
  * `GET /api/health` (204) and `GET /api/ready` (204, or 503 `not ready`),
  * unauthenticated, saying nothing more: no version, no reason, no
  * address. 204, as the former server answered: the uptime monitor
- * (`peal-stacks/uptime`, `Settings.ts`) and the release's checks
- * (Ansible's `peal_release`) expect it. Both are left out of request logs
+ * (`peal-stacks/uptime`, `Settings.ts`) expects it. Both are left out of request logs
  * and traces (`isUntraced` in `Telemetry.ts`).
  */
 export const HealthRoutes = Layer.unwrap(

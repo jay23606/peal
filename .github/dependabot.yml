@@ -13,8 +13,7 @@
 # - not read by Dependabot: CI's service images and Betterleaks' version and checksum (.github/workflows/ci.yml); each
 #   Dockerfile's `# syntax=` image and the server's `COPY --from` ffmpeg
 #   image (it reads FROM lines only); pgBackRest's apt pin
-#   (postgres.Dockerfile); the Ansible collections (requirements.yml) and
-#   the images the uptime role templates; the packages the server's runtime
+#   (postgres.Dockerfile); the packages the server's runtime
 #   image installs (sharp and its `@img/*` binaries, in
 #   packages/peal-server/src/Docker/images/runtime.Dockerfile), which the
 #   `sharp` group's pull request must move to the version it brings
@@ -189,27 +188,6 @@ updates:
           - nx
           - vitest
           - "@types/*"
-
-  # The Ansible toolchain and its tests, with uv.lock. The project pins each
-  # package with ==, and increase keeps it that way.
-  - package-ecosystem: uv
-    directory: /packages/peal-stacks/ansible
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    versioning-strategy: increase
-    commit-message:
-      prefix: chore
-      include: scope
-    groups:
-      ansible:
-        patterns:
-          - ansible-core
-          - ansible-lint
-      test-tooling:
-        patterns:
-          - "*"
 
   # The workflows' actions, pinned by commit with the release in a comment;
   # Dependabot moves both.

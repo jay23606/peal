@@ -81,10 +81,10 @@ you change before you change it. The ones contributors meet first:
   (`packages/peal-docs/docs/` and `docs/fr/`): update both. Every setting a
   package reads is listed on the environment variables page, in both
   languages.
-- **Dependencies are pinned** to the exact latest release, and `bun.lock` (or
-  `packages/peal-stacks/ansible/uv.lock`) is committed with them. Dependabot
+- **Dependencies are pinned** to the exact latest release, and `bun.lock`
+  is committed with them. Dependabot
   (`.github/dependabot.yml`) opens grouped pull requests each Monday for the
-  Bun workspace, the Ansible toolchain (uv), the workflows' actions, the
+  Bun workspace, the workflows' actions, the
   Dockerfiles and the compose files, a release three days after it ships;
   an image's major version comes in a pull request of its own. Run the
   checks on its branch and push the follow-ups it cannot make: a Bun or
@@ -94,8 +94,8 @@ you change before you change it. The ones contributors meet first:
   changes. Upgrade by hand what it is told to leave: Drizzle until 1.0 is npm's
   `latest`, and the majors of Postgres (its data needs `pg_upgrade`) and
   Node (kept on LTS). And what it does not read: CI's service images, Betterleaks, actionlint and zizmor, the Dockerfiles'
-  `# syntax=` and ffmpeg images, pgBackRest's apt pin, the Ansible
-  collections and the uptime role's images.
+  `# syntax=` and ffmpeg images, pgBackRest's apt pin, and the images the
+  stacks pin in TypeScript.
 - **Lint findings are fixed, not suppressed.** `bun run fix` applies what it
   can.
 - **Tests come with the change.** A fix has a test that failed before it; a
@@ -193,7 +193,7 @@ from which the SDK is generated, is shaped over them.
 | [`peal-docker`](../packages/peal-docker)     | The development, production and self-hosting stacks, and the images        |
 | [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build        |
 | [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts       |
-| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, Ansible for production's server, frozen Pulumi   |
+| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, frozen Pulumi                                    |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.
@@ -238,8 +238,7 @@ the checks, and say in the pull request when an agent wrote a large part of it.
 ## Set up
 
 You need Git, Bun (the version in [`.bun-version`](../.bun-version)), Node 26.13
-or later, Docker (Engine 28 or later with Compose 2.35 or later), and [uv](https://docs.astral.sh/uv/), which installs
-the Ansible toolchain that `bun run test` checks `packages/peal-stacks/ansible` with.
+or later, and Docker (Engine 28 or later with Compose 2.35 or later).
 
 ```sh
 bun install --frozen-lockfile
@@ -546,14 +545,13 @@ European provider and are reachable only through a Cloudflare Tunnel: no
 inbound port, SSH included.
 Cloudflare Access guards SSH, the admin and the whole sandbox; their
 telemetry goes to Axiom, whose monitors alert a Telegram chat and a Slack
-channel per environment; Postgres is backed up to R2. A third
-server, linked to neither, at another provider and in another city, checks
-their public endpoints from outside with
+channel per environment; Postgres is backed up to R2. The Uptime stack,
+on the sandbox's server, checks their public endpoints from outside with
 Gatus and serves the public status page, [status.peal.social](https://status.peal.social).
-Ansible in [`packages/peal-stacks/ansible`](../packages/peal-stacks/ansible/README.md) sets the
-servers up and releases a commit: it builds the images on the machine running
-it, uploads them over SSH, and starts the new server, which migrates the
-database. Once production moves to the App stack, each production deploy
+The stacks in [`packages/peal-stacks`](../packages/peal-stacks/README.md)
+set the servers up and deploy a commit: the App stack builds the images on
+the operator's machine, sends them over SSH, and starts the new server,
+which migrates the database. Each production deploy
 publishes a GitHub release of the app, `vYYYY.MM.DD` (`.2` for a second
 that day), with the operator's `gh`, and posts its changelog entries on
 Peal's own accounts through Peal's API
@@ -562,18 +560,14 @@ Peal's own accounts through Peal's API
 would hold.
 
 ```sh
-cd packages/peal-stacks/ansible
-uv sync --locked
-uv run ansible-galaxy collection install --requirements-file requirements.yml
-uv run ansible-playbook playbooks/site.yml --limit sandbox --check --diff
-uv run ansible-playbook playbooks/release.yml --limit sandbox
-uv run ansible-playbook playbooks/uptime.yml --check --diff
+cd packages/peal-stacks/app
+sh scripts/sandbox.sh plan
+sh scripts/sandbox.sh deploy
 ```
 
-Nothing has been applied yet: the inventory holds placeholders, and every
-playbook stops until they are replaced. Its README says what to set up at
-Cloudflare first, and
-[`runbooks/restore-database.md`](../packages/peal-stacks/ansible/runbooks/restore-database.md)
+[`DEPLOYMENT.md`](../packages/peal-stacks/DEPLOYMENT.md) says what runs
+where, and
+[`runbooks/restore-database.md`](../packages/peal-stacks/app/runbooks/restore-database.md)
 how to restore the database.
 
 ### Self-hosting

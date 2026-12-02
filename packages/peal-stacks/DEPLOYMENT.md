@@ -1,44 +1,69 @@
 # Deployment
 
 How Peal's own servers run: production and the sandbox behind Cloudflare,
-their releases, backups and alerts, and the uptime server that watches them
-from outside. Self-hosters need none of it. This is how they run today,
-with Pulumi and Ansible; the Alchemy stacks that will replace both are
-described in [`MIGRATION.md`](../../MIGRATION.md).
-
-Peal's own instance runs the stack a [self-hosted](https://docs.peal.social/self-hosting) one runs, on servers that the Ansible in `packages/peal-stacks/ansible` sets up and changes: nothing else does. [Its README](ansible/README.md) is the runbook, with every command.
-
-> **Before the first release.** These servers are being prepared, and nothing runs on them yet: their inventory holds placeholders, and every playbook refuses to run until they are replaced.
+their releases, backups and alerts, and the uptime monitor that watches
+them from outside. Self-hosters need none of it: they deploy the App
+stack to their own Docker swarm (the docs' self-hosting pages). Every
+piece is an Alchemy stack in this folder, each with its guide; nothing
+changes a server but a stack's deploy, after its plan.
 
 ## Servers
 
-| Server     | What it runs                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------------------------ |
-| Production | The stack (`compose.production.yaml`): Postgres, the server, the web app, the site, the docs, telemetry and alerts |
-| Sandbox    | The same, before production, with its own database, buckets, Stripe account and platform apps                      |
-| Uptime     | [Gatus](#uptime), which checks the other two from outside, and Caddy, its one public entry                         |
+| Server     | What it runs                                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Production | The App stack's `production` stage: Postgres, the Api and the cluster's runners, the web app, the site, the docs, the blog, the collector  |
+| Sandbox    | The App stack's `sandbox` stage, before production, with its own database, buckets, Stripe account and platform apps, and the Uptime stack |
 
-Each is a server at a European provider, on Ubuntu LTS, with security updates every day, an admin account that signs in with a key, and a firewall that refuses every connection it does not need. Production and the sandbox are reached only through a Cloudflare Tunnel, which they dial out to, SSH included, and Cloudflare Access guards SSH, the admin and the whole sandbox. The uptime server has no tunnel, no private network and no secret of theirs, and is at another provider and in another city than production, so an outage at one company, or in one data centre, never takes both.
+Production is a dedicated server, the sandbox a cloud server, both in
+Europe, on Ubuntu LTS, with security updates every day, an admin account
+that signs in with a key, and a firewall that refuses every connection it
+does not need. The Servers stack configures both
+([`servers/AGENTS.md`](servers/AGENTS.md)). Each is reached only through
+Cloudflare Tunnels it dials out to, SSH included, and Cloudflare Access
+guards SSH, the admin and the whole sandbox (the Environment stack).
 
-The platforms' apps, one set for production and one for the sandbox, are given the addresses each server prints for its own name, with [the command](https://docs.peal.social/self-hosting/platforms#platform-addresses) that lists them from the server's routes, on the server itself: `sudo peal-compose exec server bun packages/peal-server/scripts/platform-addresses.ts`. None is written by hand. The sandbox, behind Access, lets through the ones that the platforms' servers call.
-
-Secrets are generated on the server that uses them and stay there. What outside services issue, such as storage keys or a Telegram bot's token, comes from an encrypted vault or is written on the server, and Ansible checks it by name only.
+Secrets a stack makes stay in its encrypted state, with a copy in the
+owner's Proton Pass vault where losing the state would lose data;
+credentials outside services issue come from Proton Pass through each
+stack's `*.pass.env` ([`AGENTS.md`](AGENTS.md)).
 
 ## Releases
 
-A release builds the images of one commit on the machine running Ansible, uploads them over SSH, and starts them: the server applies its migrations before it listens. The sandbox gets a release first. To roll one back, release the commit before it: migrations do not run backwards, so each one keeps the release before it working.
+A production deploy is the release: `app/scripts/production.sh` builds the
+images of one commit on the operator's machine, sends them to the server
+over SSH, deploys, then publishes the GitHub release and the changelog's
+posts ([`app/AGENTS.md`](app/AGENTS.md), "The release"). The server
+applies its migrations before it listens. The sandbox gets a commit
+first. To roll one back, deploy the commit before it: migrations do not
+run backwards, so each one keeps the commit before it working.
 
 ## Backups
 
-Postgres archives its write-ahead log to Cloudflare R2 with pgBackRest at least every 5 minutes, and takes a full backup on Sundays and a differential one on the other days. The database can be restored to any moment of the last three weeks. Backups are encrypted before they leave the server. Media live in R2 and are not copied again.
+Postgres archives its write-ahead log to Cloudflare R2 with pgBackRest at
+least every 5 minutes, and takes a full backup weekly and a differential
+one daily. The database can be restored to any moment of the last three
+weeks ([`app/runbooks/restore-database.md`](app/runbooks/restore-database.md)),
+and a drill restores the latest backup monthly without touching the
+stage. Backups are encrypted before they leave the server. Media live in
+R2 and are not copied again.
 
 ## Alerts
 
-Production and the sandbox send their traces, logs and metrics to Axiom, in the European Union, each to datasets of its own. Monitors there send each environment's alerts to a Telegram chat and a Slack channel of its own: when the server fails requests or logs errors, when publishing is late or keeps failing, when a scheduled job stops, when no backup has finished for 25 hours or the last one failed, when the disk or the memory is almost full, when a RAID array is degraded, when a disk reports that it is failing, and when an environment sends nothing for 15 minutes.
+Production and the sandbox send their traces, logs and metrics to Axiom,
+in the European Union, each to datasets of its own (the Telemetry stack).
+Monitors there send each environment's alerts to a Telegram chat and a
+Slack channel of its own: when the server fails requests or logs errors,
+when publishing is late or keeps failing, when a scheduled job stops,
+when no backup has finished for 25 hours or the last one failed, when the
+disk or the memory is almost full, when a RAID array is degraded, when a
+disk reports that it is failing, and when an environment sends nothing
+for 15 minutes.
 
 ## Uptime
 
-The uptime server watches production and the sandbox as people reach them, through Cloudflare, so its alerts still go out when Cloudflare, a tunnel or a server is down. They go to a Telegram bot of its own, and to Slack once its webhooks are set. It also watches the platforms' changelog pages and posts their changes to Slack. Its configuration is generated from the same inventory as theirs:
+The Uptime stack's monitor watches production and the sandbox as people
+reach them, through Cloudflare, so its alerts still go out when
+Cloudflare, a tunnel or a server is down:
 
 | Check                 | Passes when                                                                |
 | --------------------- | -------------------------------------------------------------------------- |
@@ -47,6 +72,13 @@ The uptime server watches production and the sandbox as people reach them, throu
 | The API               | `/api/ready` answers `204` within a second, every minute                   |
 | Each host name        | Its certificate is valid for two more weeks, and it resolves through Quad9 |
 
-A redirect fails a check. The sandbox, behind Cloudflare Access, is checked with a service token that Access lets in.
+A redirect fails a check. The sandbox, behind Cloudflare Access, is
+checked with a service token that Access lets in. It runs on the
+sandbox's server, so an outage of that server silences it
+([`uptime/AGENTS.md`](uptime/AGENTS.md), "What it can no longer tell
+apart").
 
-The same dashboard is Peal's public status page, at [status.peal.social](https://status.peal.social): read-only, it shows every check and when it failed. It has a name of its own, a DNS record that points at the uptime server without going through Cloudflare, so it answers when Cloudflare does not; the uptime server's own name answers nothing else.
+The same dashboard is Peal's public status page, at
+[status.peal.social](https://status.peal.social): read-only, it shows
+every check and when it failed. Its name points at the monitor's server
+without going through Cloudflare, so it answers when Cloudflare does not.

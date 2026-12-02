@@ -477,10 +477,8 @@ Once the owner closes the window, in this order:
    already). Never a volume: the old database's, Grafana's and the
    others (`docker volume ls`, the `peal_*` ones) go by hand once the
    owner says so, and the old media under the bucket's root prefix.
-2. **The Ansible project goes.** Nothing on any server needs it from
-   step 1: delete `packages/peal-stacks/ansible` and what names it (the
-   list is in `.local/migration/reports/cut-ansible.md`, "Deleting the
-   Ansible project"), in one pull request.
+2. **The Ansible project goes.** Done on 2026-12-02: the project and
+   what named it are deleted.
 3. Run the restore drill monthly.
 
 ## What the stacks replace
@@ -496,9 +494,10 @@ Dead once production has moved, and deleted with the Ansible project:
   deploy, and its GitHub release and changelog posts by
   `scripts/app-release.ts`), `peal_backup` (the backups' scheduler and the drill), and the
   playbooks `bootstrap.yml`, `site.yml` and `release.yml`.
-- **Runbooks:** `restore-database.md` (pgBackRest by hand, then this
-  stack's drill), `roll-back.md` (a release by Ansible), `failed-disk.md`
-  (now `servers/runbooks/failed-disk.md`).
+- **Runbooks:** `restore-database.md` (now
+  [runbooks/restore-database.md](runbooks/restore-database.md), beside
+  the drill), `roll-back.md` (now [AGENTS.md](AGENTS.md), "Rolling
+  back"), `failed-disk.md` (now `servers/runbooks/failed-disk.md`).
 - **`peal-docker`:** `compose.production.yaml`, `server.Dockerfile` (the
   old server's image; the App stack builds `peal-server`'s runtime
   image), `config/production/grafana/alerting/rules.yaml` (the old

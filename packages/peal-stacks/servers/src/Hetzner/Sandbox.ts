@@ -24,8 +24,7 @@ export const architectureOf = (serverType: string): Architecture =>
  * server is reached as `ops` with the administrators' keys alone.
  *
  * The keys come from `PEAL_ADMIN_SSH_PUBLIC_KEYS` (one per line), read at
- * deploy from the operator's environment, as the Ansible inventory kept
- * them out of Git. They reach the server through the first-boot script;
+ * deploy from the operator's environment, out of Git. They reach the server through the first-boot script;
  * the `SshKey` resource registers the first with the project.
  */
 export const hetznerServer = (settings: HetznerSettings) =>

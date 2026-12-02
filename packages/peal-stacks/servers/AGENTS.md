@@ -46,7 +46,7 @@ configuration applies too, so the two servers cannot drift
 
 - the `ops` account, with the administrators' keys
   (`PEAL_ADMIN_SSH_PUBLIC_KEYS`, one per line, read at deploy from the
-  operator's environment, as the inventory kept them out of Git), no
+  operator's environment, out of Git), no
   password, sudo without one, in the `docker` group;
 - root's logins and password sign-in off, sshd's settings of the `ssh`
   role, but for port forwarding: `local`, to the server's loopback alone
@@ -316,9 +316,9 @@ read it.
 
 ## What replaced Ansible
 
-Nothing on either server needs the Ansible project
-(`packages/peal-stacks/ansible`) any more but production's running
-release, the old Compose stack, until the cutover (`app/CUTOVER.md`):
+The Ansible project that configured the servers before this stack is
+deleted (2026-12-02); `main`'s history keeps it. What each of its roles
+became:
 
 | Role | Replaced by |
 | --- | --- |

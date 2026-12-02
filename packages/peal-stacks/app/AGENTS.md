@@ -263,12 +263,11 @@ point of the last three to four weeks. Its schedule is the repository's
 own state (`pgbackrest info`), so a scheduler down for a day backs up as
 soon as it is back. It reports `peal_backup_last_success_timestamp` and
 `peal_backup_last_failure_timestamp` to the collector every 10 minutes,
-which the alerts read. What `main`'s Ansible role `peal_backup` did with
-systemd timers.
+which the alerts read.
 
 - **Where.** A server's stage: the Environment stack's backups bucket at
-  R2, under `/app-stack`, apart from `/peal`, where the servers Ansible
-  runs keep theirs. A developer's stage: a volume of its own
+  R2, under `/app-stack`, apart from `/peal`, where the old release kept
+  its own. A developer's stage: a volume of its own
   (`PostgresBackupRepository`), kept with the data when `keepData` says so.
 - **Encrypted** with `PEAL_BACKUP_CIPHER_PASS` (above). A copy is kept
   apart from the stack's state, in Proton Pass (`App stack · sandbox`;
@@ -282,6 +281,8 @@ systemd timers.
   deploy of a stage, and monthly. Proved on a developer's stage on
   2026-12-01: full backup `20261201-084055F`, 1 migration and 129 of 130
   messages restored (the live one had taken one since).
+- **A real restore**, to the latest state or to a time:
+  [runbooks/restore-database.md](runbooks/restore-database.md).
 - **Not yet:** the backup copy into a locked bucket (`main`'s
   `peal_backup_copy`, off on both environments there too).
 
@@ -314,9 +315,8 @@ the server Ansible runs to this stage is [CUTOVER.md](CUTOVER.md).
 
 ## The release
 
-A production deploy that serves is also the app's release: what `main`'s
-Ansible `release.yml` did after a release, `scripts/production.sh` does
-around `alchemy deploy`, through the repository's `scripts/app-release.ts`
+A production deploy that serves is also the app's release:
+`scripts/production.sh` makes it around `alchemy deploy`, through the repository's `scripts/app-release.ts`
 (its tests in `scripts/app-release.test.ts`, run by CI's plan job). The
 sandbox never releases, nor a deploy with `PEAL_TUNNEL_CONNECTOR=off`
 (it serves no one) or `PEAL_PUBLISH_RELEASE=off`.
@@ -364,8 +364,24 @@ GitHub is reached as the operator, with the `gh` sign-in of the deploying
 machine: no token in GitHub or in the repository, and no workflow. The
 site's Changelog page links an entry to the release that shipped it from
 Git's tags when it builds with Git; the site's image builds without Git
-and without `packages/peal-site/changelog.json` (which only `main`'s
-Ansible release wrote), so the deployed page links no entry to a release.
+and without `packages/peal-site/changelog.json`, so the deployed page
+links no entry to a release.
+
+## Rolling back
+
+Deploy the previous commit: check it out (a worktree of its own), then
+`sh scripts/production.sh plan` and `deploy` from there (`sandbox.sh` for
+the sandbox). The images are tagged by their sources, so the services
+whose sources moved roll back to the earlier build; a commit the newest
+release holds gets no release and no post ("The release").
+
+Migrations do not run backwards: the earlier commit runs against the
+database the later one migrated. Before rolling back past a commit that
+added a migration, read what it stores that the earlier code ignores or
+cannot read, and roll back only once nothing depends on it. A roll-back
+that must also bring the data back restores the database first
+([runbooks/restore-database.md](runbooks/restore-database.md)), media
+sweeps off.
 
 ## Stages
 

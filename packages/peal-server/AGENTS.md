@@ -49,8 +49,8 @@ rule and how to run it are in
 - A path whose address holds a secret (the digest's unsubscribe link) joins
   `isUntraced` in `src/Telemetry.ts`. No handler annotates a span or a log
   with content, a destination or anything of a visitor.
-- `GET /api/health` answers 204 and `GET /api/ready` 204 or 503: the swarm,
-  the uptime monitor and Ansible's release check read these statuses.
+- `GET /api/health` answers 204 and `GET /api/ready` 204 or 503: the swarm
+  and the uptime monitor read these statuses.
 - A cookie changes something only from a trusted `Origin`, and reads only
   from one when the request names an origin or opens a WebSocket
   (`Authenticator.ts`).

@@ -45,7 +45,6 @@ const roots = [
   "packages/peal-site",
   "packages/peal-skills",
   "packages/peal-stacks/account",
-  "packages/peal-stacks/ansible",
   "packages/peal-stacks/app",
   "packages/peal-stacks/cli-image",
   "packages/peal-stacks/environment",
@@ -66,7 +65,7 @@ const projectFolders = async (): Promise<readonly string[]> => {
   for await (const file of new Bun.Glob("packages/**/project.json").scan({
     cwd: path.join(import.meta.dir, ".."),
   })) {
-    if (!file.includes("/node_modules/") && !file.includes("/.ansible/")) {
+    if (!file.includes("/node_modules/")) {
       found.push(path.dirname(file));
     }
   }
@@ -75,7 +74,6 @@ const projectFolders = async (): Promise<readonly string[]> => {
 };
 
 const none = {
-  ansible: false,
   blog: false,
   e2e: false,
 };
@@ -97,7 +95,7 @@ describe("the CI plan", () => {
     ] as const) {
       expect(
         plan({ affected: [project, "peal-e2e"], files: [file], roots })
-      ).toEqual({ ...none, ansible: project !== "peal-site", e2e: true });
+      ).toEqual({ ...none, e2e: true });
     }
   });
 
@@ -132,7 +130,7 @@ describe("the CI plan", () => {
   });
 
   it("runs none of the longer jobs for a change to the SDK, the AI processes, the web app's peers or the Alchemy stacks", () => {
-    // Their tests run in the test job; no Ansible test reads them.
+    // Their tests run in the test job.
     expect(
       plan({
         affected: [
@@ -154,26 +152,6 @@ describe("the CI plan", () => {
     ).toEqual(none);
   });
 
-  it("runs Ansible's tests when peal-ui's manifest moves the Geist fonts the status page copies", () => {
-    expect(
-      plan({
-        affected: ["peal-ui", "peal-web", "peal-site", "peal-blog"],
-        files: ["packages/peal-ui/package.json"],
-        roots,
-      }).ansible
-    ).toBe(true);
-  });
-
-  it("runs Ansible's tests for a server change, which its release tests read", () => {
-    expect(
-      plan({
-        affected: ["peal-server", "peal-e2e"],
-        files: ["packages/peal-server/src/Http.ts"],
-        roots,
-      })
-    ).toEqual({ ...none, ansible: true, e2e: true });
-  });
-
   it("runs no long job for a change to the emails' words", () => {
     expect(
       plan({
@@ -182,37 +160,6 @@ describe("the CI plan", () => {
         roots,
       })
     ).toEqual(none);
-  });
-
-  it("runs Ansible's tests for a picture the emails show, which the tunnel's test reads", () => {
-    expect(
-      plan({
-        affected: ["peal-emails"],
-        files: ["packages/peal-emails/src/assets/header.png"],
-        roots,
-      })
-    ).toEqual({ ...none, ansible: true });
-  });
-
-  it("runs Ansible's tests for the changelog generator, which the release's tests run", () => {
-    for (const file of [
-      "packages/peal-site/src/changelog/render.ts",
-      "packages/peal-site/scripts/changelog.ts",
-    ]) {
-      expect(
-        plan({ affected: ["peal-site", "peal-e2e"], files: [file], roots })
-      ).toEqual({ ...none, ansible: true, e2e: true });
-    }
-  });
-
-  it("runs Ansible's tests for a legal page, whose company the emails name", () => {
-    expect(
-      plan({
-        affected: ["peal-site", "peal-e2e"],
-        files: ["packages/peal-site/src/content/legal/en/terms.md"],
-        roots,
-      })
-    ).toEqual({ ...none, ansible: true, e2e: true });
   });
 
   it("runs no long job for a docs change", () => {
@@ -225,14 +172,14 @@ describe("the CI plan", () => {
     ).toEqual(none);
   });
 
-  it("runs Ansible's tests and the blog's smoke test when the compose file changes", () => {
+  it("runs the blog's smoke test when the compose file changes", () => {
     expect(
       plan({
         affected: ["peal-docker"],
         files: ["packages/peal-docker/compose.yaml"],
         roots,
       })
-    ).toEqual({ ...none, ansible: true, blog: true });
+    ).toEqual({ ...none, blog: true });
   });
 
   it("runs the blog's smoke test alone for a blog change", () => {
