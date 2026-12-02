@@ -7,7 +7,7 @@ import { textTag, writtenDockerfile } from "peal-server/Docker/ContentTag";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { cloudflaredDockerfile } from "../images/cloudflared.ts";
-import { goMemoryLimit } from "peal-server/Docker/Memory";
+import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
 
 /**
  * The tunnel's connector, the one way in on a server: a swarm service fed
@@ -25,6 +25,7 @@ export const Tunnel = (token: AppInputs["tunnelToken"], networks: ReadonlyArray<
   Effect.gen(function* () {
     const swarm = yield* Swarm;
     const engine = yield* Engine;
+    const budget = yield* MemoryBudget;
     const dockerfile = yield* Effect.sync(() => writtenDockerfile("cloudflared", cloudflaredDockerfile));
     // It copies nothing in: its folder is the context.
     const image = yield* Docker.Image("CloudflaredImage", {
@@ -41,7 +42,7 @@ export const Tunnel = (token: AppInputs["tunnelToken"], networks: ReadonlyArray<
       context: swarm,
       image: image.imageRef,
       replicas: 1,
-      environment: { TUNNEL_TOKEN: token, ...goMemoryLimit("tunnel") },
+      environment: { TUNNEL_TOKEN: token, ...goMemoryLimit(budget, "tunnel") },
       networks: attached,
       readOnlyRootFs: true,
       healthcheck: {

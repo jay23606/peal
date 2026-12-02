@@ -13,6 +13,7 @@ import { hostPeal, MemoryStores } from "../PealLive.ts";
 import { RunnerExporters, RunnerTelemetry } from "../Telemetry.ts";
 import { Stack } from "alchemy/Stack";
 import { contextNameOf, Engine } from "./Engine.ts";
+import { MemoryBudget } from "./Memory.ts";
 import { cronJobOf, cronRun, type Job } from "../Jobs.ts";
 import { oncePerProcess } from "./OncePerProcess.ts";
 import { Database, Network } from "./Postgres.ts";
@@ -41,7 +42,8 @@ export const Pool = Layer.unwrap(
       // The pool takes no failure: a missing `PEAL_DOCKER_HOST` has
       // already stopped the deploy at the swarm.
       network: Network.pipe(Effect.orDie),
-      dockerfile: runnerDockerfile(),
+      // With each runner's heap, its share of the server (`Memory.ts`).
+      dockerfile: runnerDockerfile(yield* MemoryBudget),
     });
   }),
 ).pipe(

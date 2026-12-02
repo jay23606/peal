@@ -17,6 +17,7 @@ const monitors = read("../peal-stacks/telemetry/src/Monitors.ts");
 /** A server stage's collector, as the App stack writes it (`CollectorConfig.ts`). */
 const serverOptions = {
   telemetry: "production",
+  memoryMiB: 192,
   stage: "production",
   axiom: {
     edgeUrl: "https://eu-central-1.aws.edge.axiom.co",
