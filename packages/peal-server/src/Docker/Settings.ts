@@ -183,11 +183,13 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     // deploying machine and loaded into the server's engine
     // (`ShippedImage`): built on the server beside the running stack, it
     // took the 4 GB server's memory and swap whole on 2026-12-01 (load 97,
-    // Grafana and Loki killed). The blog, a Node server of its own, stays
-    // off on the 4 GB server (`Memory.ts`).
+    // Grafana and Loki killed). The blog too, on the site's host name
+    // behind Access as the rest of the sandbox, with its bucket from the
+    // Environment stack's sandbox outputs; its share of the server is in
+    // `Memory.ts`.
     site: true,
     docs: "static",
-    blog: false,
+    blog: true,
     web: true,
     proxy: false,
     keepData: true,

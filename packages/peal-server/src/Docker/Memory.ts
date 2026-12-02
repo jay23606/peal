@@ -218,13 +218,14 @@ export const postgresConnections = 100;
  * buffers; the planner told the cache it may count on is three quarters;
  * a sixteenth (16 MiB at least, 2 GiB at most) for maintenance (a vacuum,
  * an index's build); and what is left shared as work memory by every
- * connection, two sorts or hashes each at once, 1 MiB at least.
+ * connection, two sorts or hashes each at once, never under Postgres's
+ * own default of 4 MiB.
  */
 export const postgresMemorySettings = (budget: Budget): Readonly<Record<string, string>> => {
   const total = budget.processes.postgres;
   const sharedBuffers = mib(total / 4);
   const maintenance = Math.min(2048, Math.max(16, mib(total / 16)));
-  const work = Math.max(1, mib((total - sharedBuffers - maintenance) / (2 * postgresConnections)));
+  const work = Math.max(4, mib((total - sharedBuffers - maintenance) / (2 * postgresConnections)));
   return {
     shared_buffers: `${sharedBuffers}MB`,
     effective_cache_size: `${mib((total * 3) / 4)}MB`,

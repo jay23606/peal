@@ -29,12 +29,12 @@ describe("the stages' settings", () => {
     expect(settingsOf("production").web).toBe(true);
   });
 
-  it("run the web app, the site and the static docs on the sandbox, without the blog, within three quarters of a 4 GB server", () => {
+  it("run the web app, the site, the static docs and the blog on the sandbox, within three quarters of a 4 GB server", () => {
     const sandbox = settingsOf("sandbox");
     expect(sandbox.web).toBe(true);
     expect(sandbox.site).toBe(true);
     expect(sandbox.docs).toBe("static");
-    expect(sandbox.blog).toBe(false);
+    expect(sandbox.blog).toBe(true);
     expect(budgetOf(sandbox, 4096).stack).toBeLessThanOrEqual(3072);
   });
 });

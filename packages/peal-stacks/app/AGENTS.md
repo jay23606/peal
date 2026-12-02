@@ -133,10 +133,13 @@ differs from production by its settings record:
   `app-stack-sandbox/` (`PEAL_S3_KEY_PREFIX`), with the bucket key the
   Environment stack made at its adoption.
 - **The fake platform and the test routes stay off**, as on every server.
-- **The web app** runs there, and the site and the docs as static files
-  on nginx (one service, about 12 MiB); the blog does not
-  (`Settings.ts`'s record): a 4 GB server keeps its memory for the rest
-  (`peal-server/Docker/Memory`).
+- **The web app** runs there, the site and the docs as static files on
+  nginx (one service, about 12 MiB), and the blog, at the site's
+  `/blog` behind Access like the rest of the sandbox, with its own
+  database on the stack's Postgres and the Environment stack's sandbox
+  blog bucket. Its EmDash key is generated in the stack's state (no
+  `PEAL_BLOG_ENCRYPTION_KEY`), and without `PEAL_BLOG_RESEND_API_KEY` it
+  sends no mail.
 
 ## The tunnel's connector
 
