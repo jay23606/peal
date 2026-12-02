@@ -2,7 +2,7 @@ import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { EdgeNetwork, edgeOrigins, proxyCommand } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
-import { goMemoryLimit } from "peal-server/Docker/Memory";
+import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 
 /** Caddy, pinned by digest. */
@@ -21,6 +21,7 @@ export const caddyImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f4
 export const Proxy = Effect.gen(function* () {
   const swarm = yield* Swarm;
   const settings = yield* Settings;
+  const budget = yield* MemoryBudget;
   const network = yield* EdgeNetwork(edgeOrigins.web.network);
   const data = yield* Docker.Volume("ProxyData", yield* Engine);
   const [command, ...args] = proxyCommand(settings.publicUrl);
@@ -30,7 +31,7 @@ export const Proxy = Effect.gen(function* () {
     replicas: 1,
     command: command === undefined ? [] : [command],
     args,
-    environment: { ...goMemoryLimit("proxy") },
+    environment: { ...goMemoryLimit(budget, "proxy") },
     networks: [{ name: network.name }],
     ports: [
       { external: 80, internal: 80, mode: "host" },

@@ -53,8 +53,21 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
 - Postgres archives its log and its scheduler backs it up (`Backups.ts`,
   `BackupSettings` in `Postgres.ts`). A swarm service's command is joined
   with spaces on an update: none of its words may hold a space.
-- Each process holds to its share of the server's memory (`Memory.ts`): a
-  new service or process gets a budget there.
+- Each process holds to its share of the server's memory (`Memory.ts`):
+  a percentage of what the stage's Docker engine reports (`docker info`'s
+  `MemTotal`, `EngineMemory.ts`), which the App stack reads once before it
+  plans and gives as `ServerMemory`, never a figure per stage or per
+  machine. The shares and the reserve (the system, the page cache, what
+  runs beside the stack) sum to 100; each has a floor, and a server too
+  small for the floors of what its stage runs is refused at plan. A new
+  service or process gets a share and a floor there, others giving up
+  theirs, and reads its budget through `MemoryBudget`: Node's heap is two
+  thirds of it, Go's `GOMEMLIMIT` nine tenths, the collector's
+  `memory_limiter` four fifths, Postgres's buffers and work memory come
+  from its share (`postgresMemorySettings`), a plain container takes it as
+  Docker's limit. A changed server changes the budgets at the next deploy,
+  which restarts Postgres and rebuilds the runners' image (their heap is
+  in it).
 - A runner builds each module it loads apart. Build the models through
   `oncePerProcess` (`OncePerProcess.ts`), as `Peal.ts`'s default export
   does; a cron module (`Crons/<Name>.ts`, one per cron, its `main` the

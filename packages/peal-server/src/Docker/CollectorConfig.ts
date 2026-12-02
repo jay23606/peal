@@ -7,8 +7,10 @@ import type { AppSettings } from "./Settings.ts";
  * (`${env:NAME}`), never the value.
  */
 export interface CollectorOptions {
-  /** Development's pipelines, or a server's (a bound on its memory by size, and the host's metrics). */
+  /** Development's pipelines, or a server's (with the host's metrics). */
   readonly telemetry: AppSettings["telemetry"];
+  /** The collector's budget in MiB (`Memory.ts`), which its `memory_limiter` holds the pipelines below. */
+  readonly memoryMiB: number;
   /** The stage's name, which every record carries as `deployment.environment.name`. */
   readonly stage: string;
   /** Peal's own stages: Axiom's datasets. */
@@ -81,6 +83,13 @@ export const parseOperatorHeaders = (text: string | undefined): ReadonlyArray<Op
     return { name, value: decodeURIComponent(pair.slice(at + 1).trim()) };
   });
 };
+
+/** The collector's `memory_limiter` within a budget of `memoryMiB`. */
+export const memoryLimiterOf = (memoryMiB: number) => ({
+  check_interval: "1s",
+  limit_mib: Math.floor((memoryMiB * 4) / 5),
+  spike_limit_mib: Math.floor(memoryMiB / 5),
+});
 
 type Pipeline = { receivers: Array<string>; processors: Array<string>; exporters: Array<string> };
 
@@ -179,12 +188,11 @@ export const collectorConfig = (options: CollectorOptions) => {
         : {}),
     },
     processors: {
-      // On a server, by size, not by a share of the host's memory: a swarm
-      // service has no memory limit of its own, so 80% would be of the whole
-      // server's. Within its share (`Memory.ts`, collector: 192 MiB).
-      memory_limiter: server
-        ? { check_interval: "1s", limit_mib: 150, spike_limit_mib: 40 }
-        : { check_interval: "1s", limit_percentage: 80, spike_limit_percentage: 25 },
+      // By size, its budget's, never by percentage: a swarm service has no
+      // memory limit of its own, so a percentage would be of the whole
+      // server's. Four fifths of the budget, refusing data a fifth below
+      // that, under the `GOMEMLIMIT` of nine tenths the App stack sets.
+      memory_limiter: memoryLimiterOf(options.memoryMiB),
       // No end user's IP address is kept by anyone the collector exports
       // to: every pipeline of every stage.
       "attributes/client_address": { actions: clientAddressAttributes.map((key) => ({ key, action: "delete" })) },

@@ -8,7 +8,7 @@ import * as Output from "alchemy/Output";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { alias as postgresAlias, Postgres } from "peal-server/Docker/Postgres";
-import { nodeMemoryOptions } from "peal-server/Docker/Memory";
+import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import type { AppInputs } from "./Inputs.ts";
 import { RepositoryImage } from "./RepositoryImage.ts";
@@ -50,6 +50,7 @@ export const Blog = (inputs: AppInputs) =>
     const engine = yield* Engine;
     const swarm = yield* Swarm;
     const settings = yield* Settings;
+    const budget = yield* MemoryBudget;
     const postgres = yield* Postgres;
     if (postgres.blogNetwork === undefined) {
       return yield* Effect.die(new Error("The blog needs its database network: the stage's settings turn the blog off."));
@@ -105,7 +106,7 @@ export const Blog = (inputs: AppInputs) =>
         S3_REGION: "auto",
         BLOG_APP_URL: settings.publicUrl,
         BLOG_DOCS_URL: settings.docsUrl,
-        NODE_OPTIONS: nodeMemoryOptions("blog"),
+        NODE_OPTIONS: nodeMemoryOptions(budget, "blog"),
         ...(mailKey._tag === "Some"
           ? {
               EMAIL_SMTP_HOST: "smtp.resend.com",

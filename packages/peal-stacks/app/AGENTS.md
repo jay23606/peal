@@ -133,10 +133,13 @@ differs from production by its settings record:
   `app-stack-sandbox/` (`PEAL_S3_KEY_PREFIX`), with the bucket key the
   Environment stack made at its adoption.
 - **The fake platform and the test routes stay off**, as on every server.
-- **The web app** runs there, and the site and the docs as static files
-  on nginx (one service, about 12 MiB); the blog does not
-  (`Settings.ts`'s record): with its Node server the stack would pass its
-  share of the 4 GB server (`peal-server/Docker/Memory`, `stackBudget`).
+- **The web app** runs there, the site and the docs as static files on
+  nginx (one service, about 12 MiB), and the blog, at the site's
+  `/blog` behind Access like the rest of the sandbox, with its own
+  database on the stack's Postgres and the Environment stack's sandbox
+  blog bucket. Its EmDash key is generated in the stack's state (no
+  `PEAL_BLOG_ENCRYPTION_KEY`), and without `PEAL_BLOG_RESEND_API_KEY` it
+  sends no mail.
 
 ## The tunnel's connector
 
@@ -437,15 +440,21 @@ operator's machine, after the Environment, Servers and Telemetry stacks.
 - A swarm service takes no tmpfs, no `no-new-privileges`, no dropped
   capabilities and no memory limit: read-only services get a volume for
   their scratch space, and the rest waits for `Docker.Service`. Until then
-  each process bounds its own memory to its share of a 4 GB server
-  (`peal-server/Docker/Memory`, sized from the sandbox's figures): Go's
-  `GOMEMLIMIT` for the collector, the connector and Caddy, Node's heap
-  for the Api, the runners, the web app, the docs server and the blog,
-  the collector's `memory_limiter` by size, Docker's own limit for the
-  plain containers. A new service gets its budget
-  there, and `test/StageSecrets.test.ts` keeps the sandbox's total
-  (`stackBudget`, the processes its settings run) within three quarters
-  of its server.
+  each process bounds its own memory to its share of the server
+  (`peal-server/Docker/Memory`): a percentage of the memory the stage's
+  Docker engine reports, read once in `alchemy.run.ts` before the plan
+  (`docker info` on the engine the stage deploys to, over SSH at the
+  Servers stack's `sshTarget` or `PEAL_DOCKER_HOST`), so moving a stage to
+  another server resizes everything at its next deploy. Go's `GOMEMLIMIT`
+  for the collector, the connector and Caddy, Node's heap for the Api,
+  the runners, the web app, the docs server and the blog, the collector's
+  `memory_limiter`, Postgres's buffers and work memory, Docker's own limit
+  for the plain containers. A reserve (about a quarter) is left to the
+  system, the page cache and what runs beside the stack (the Uptime stack
+  and the SSH connector on the sandbox's server). A new service gets a
+  share and a floor there; a server too small for the floors of what the
+  stage runs fails the plan, saying how much it needs. The server's tests
+  (`test/Memory.test.ts`) pin the budgets on 4 GB and 32 GB.
 - A swarm service publishes on every address, never the loopback alone, so
   on a server nothing is published. The backups' gauges come from the
   scheduler on the stack's network; the host's own (RAID, SMART) from the
