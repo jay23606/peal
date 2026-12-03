@@ -3,13 +3,19 @@
 Design system shipped as source files compiled by `peal-web`, `peal-site`, `peal-blog`, and
 `peal-docs`. Read [`DESIGN.md`](../../DESIGN.md) before changing any component or token.
 
-## Components, tokens & testing
+## Components, recipes, tokens & testing
 
-- Components in `src/components/` (one per file) pair shadcn/ui styling with ui-sdk (`@ui-sdk/react`,
-  `@ui-sdk/core`; never `@base-ui/react` or `@ui-sdk/core/web.css`). Light-only (no `dark:` classes).
-  `src/styles/tokens.css` mirrors `DESIGN.md` (checked by `nx run peal-ui:test`). Read
-  `.local/references/ui-sdk` (`packages/core/skills/ui-sdk` and `apps/docs/content/docs/react`)
-  before building or updating a component.
+- **Three-layer shared architecture:**
+  - `src/styles/tokens.css` (and `globals.css`): light-only design tokens mirroring `DESIGN.md`
+    (checked by `nx run peal-ui:test`).
+  - `src/recipes/*`: framework-agnostic `cva` variants and Tailwind class recipes (zero React and
+    zero Effect UI imports), shared by both renderers so Astro and Effect UI never drift.
+  - `src/components/*`: React/Astro components for `peal-site` and `peal-blog`, pairing shadcn/ui
+    styling with ui-sdk (`@ui-sdk/react`, `@ui-sdk/core`; never `@base-ui/react` or
+    `@ui-sdk/core/web.css`). Read `.local/references/ui-sdk` (`packages/core/skills/ui-sdk` and
+    `apps/docs/content/docs/react`) before building or updating a component.
+  - `src/effect/*`: Effect UI bindings (`effect/ui/html` and `effect/ui/kit`, plus `icon`,
+    `peal-mark`, and `brand-mark`) for `peal-web`, consuming the same `src/recipes/*`.
 - **Adding a shadcn component:** Run `bunx shadcn add <name>` in `packages/peal-ui` (uses
   `components.json`, style `base-nova`). Replace every Base UI part with the matching ui-sdk part
   and map classes to ui-sdk `data-*` state attributes (use `data-[selected]:` for bare
