@@ -1,23 +1,31 @@
 // Runs workspace typechecks in bounded-memory CI shards so peak-RAM projects
 // (`peal-server` ~8 GB, `peal-web` ~6 GB, `peal-stacks-app` ~7.5 GB) never
-// share a 16 GB runner, while all ~40 smaller projects run in parallel.
+// share a 16 GB runner, while domain and package projects run in parallel.
 //
 // Usage:
 //   bun scripts/ci-typecheck.ts --part=server
 //   bun scripts/ci-typecheck.ts --part=web
 //   bun scripts/ci-typecheck.ts --part=stacks
-//   bun scripts/ci-typecheck.ts --part=core
-//   bun scripts/ci-typecheck.ts --part=core --projects=peal-domain-shared,peal-ui
+//   bun scripts/ci-typecheck.ts --part=domain
+//   bun scripts/ci-typecheck.ts --part=packages
+//   bun scripts/ci-typecheck.ts --part=domain --projects=peal-domain-shared
 import { Schema } from "effect";
 
 import { loadWorkspaceGraph } from "./ci-plan.ts";
 
-export const typecheckParts = ["server", "web", "stacks", "core"] as const;
+export const typecheckParts = [
+  "server",
+  "web",
+  "stacks",
+  "domain",
+  "packages",
+] as const;
 
 export type TypecheckPart = (typeof typecheckParts)[number];
 
 export interface TypecheckPartition {
-  readonly core: readonly string[];
+  readonly domain: readonly string[];
+  readonly packages: readonly string[];
   readonly server: readonly string[];
   readonly stacks: readonly string[];
   readonly web: readonly string[];
@@ -62,14 +70,15 @@ export const discoverTypecheckProjects = async (): Promise<
   return entries.flat().toSorted();
 };
 
-/** Partitions all typecheck projects into the four bounded-memory CI shards. */
+/** Partitions all typecheck projects into the five bounded-memory CI shards. */
 export const partitionTypecheckProjects = (
   projects: readonly string[]
 ): TypecheckPartition => {
   const server: string[] = [];
   const web: string[] = [];
   const stacks: string[] = [];
-  const core: string[] = [];
+  const domain: string[] = [];
+  const packages: string[] = [];
 
   for (const name of projects) {
     if (name === "peal-server") {
@@ -78,13 +87,31 @@ export const partitionTypecheckProjects = (
       web.push(name);
     } else if (name.startsWith("peal-stacks-")) {
       stacks.push(name);
+    } else if (name.startsWith("peal-domain-")) {
+      domain.push(name);
     } else {
-      core.push(name);
+      packages.push(name);
     }
   }
 
-  return { core, server, stacks, web };
+  return { domain, packages, server, stacks, web };
 };
+
+const parallelByPart: Record<TypecheckPart, string> = {
+  domain: "4",
+  packages: "8",
+  server: "1",
+  stacks: "4",
+  web: "1",
+};
+
+const orderProjects = (
+  part: TypecheckPart,
+  projects: readonly string[]
+): readonly string[] =>
+  part === "packages" && projects.includes("peal-docs")
+    ? ["peal-docs", ...projects.filter((name) => name !== "peal-docs")]
+    : projects;
 
 const run = (cmd: readonly string[]): number => {
   const result = Bun.spawnSync([...cmd], {
@@ -112,7 +139,7 @@ const main = async (): Promise<void> => {
   const partition = partitionTypecheckProjects(allProjects);
   let selected = partition[partArg];
 
-  if (projectsArg !== undefined) {
+  if (projectsArg !== undefined && projectsArg.trim() !== "") {
     const wanted = new Set(
       projectsArg
         .split(",")
@@ -123,7 +150,7 @@ const main = async (): Promise<void> => {
     selected = selected.filter((name) => wanted.has(name));
   }
 
-  if (selected.length === 0 && !(partArg === "core" && includeRoot)) {
+  if (selected.length === 0 && !(partArg === "packages" && includeRoot)) {
     process.stderr.write(`No typecheck projects matched shard "${partArg}".\n`);
 
     return;
@@ -141,7 +168,7 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  if (partArg === "core" && includeRoot) {
+  if (partArg === "packages" && includeRoot) {
     const rootExit = run(["./node_modules/.bin/tsc", "--noEmit", "-p", "."]);
 
     if (rootExit !== 0) {
@@ -189,7 +216,7 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  const parallel = partArg === "core" ? "4" : "1";
+  const ordered = orderProjects(partArg, selected);
 
   process.exitCode = run([
     process.execPath,
@@ -197,8 +224,8 @@ const main = async (): Promise<void> => {
     "run-many",
     "-t",
     "typecheck",
-    `--projects=${selected.join(",")}`,
-    `--parallel=${parallel}`,
+    `--projects=${ordered.join(",")}`,
+    `--parallel=${parallelByPart[partArg]}`,
   ]);
 };
 
