@@ -1,5 +1,4 @@
 import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import { makeRandom } from "alchemy";
@@ -11,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { contentTag } from "./ContentTag.ts";
+import { pealDockerfile } from "./PealDocker.ts";
 import { Engine, Swarm } from "./Engine.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 import type { BackupBucket } from "./Backups.ts";
@@ -28,7 +28,7 @@ export const databaseUser = user;
 export const alias = "postgres";
 
 /** Production's Postgres image, with pgBackRest: built from `packages/peal-docker/postgres.Dockerfile`. */
-export const dockerfile = fileURLToPath(new URL("../../../peal-docker/postgres.Dockerfile", import.meta.url));
+export const dockerfile = pealDockerfile("postgres");
 
 /**
  * The overlay network of Peal's processes: Postgres, the cluster's runners,
@@ -92,6 +92,15 @@ export const BackupRepository = Context.Reference<BackupBucket | undefined>("pea
   defaultValue: () => undefined,
 });
 
+/**
+ * The weekly full backups pgBackRest keeps: deleted data leaves the
+ * backups when the next one is made, so it stays one week longer than
+ * these, as the registry of personal data says
+ * (`retentionPeriods.backups` in `peal-contract/data-processing`,
+ * `test/BackupRetention.test.ts`).
+ */
+export const fullBackupsKept = 4;
+
 /** pgBackRest's stanza: the one database it backs up. */
 export const stanza = "peal";
 
@@ -149,7 +158,7 @@ export const BackupSettings = Effect.gen(function* () {
       ...repository,
       PGBACKREST_REPO1_CIPHER_TYPE: "aes-256-cbc",
       PGBACKREST_REPO1_CIPHER_PASS: cipherPass,
-      PGBACKREST_REPO1_RETENTION_FULL: "4",
+      PGBACKREST_REPO1_RETENTION_FULL: String(fullBackupsKept),
       PGBACKREST_REPO1_BUNDLE: "y",
       PGBACKREST_REPO1_BLOCK: "y",
       PGBACKREST_COMPRESS_TYPE: "zst",
