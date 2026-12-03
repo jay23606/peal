@@ -29,7 +29,7 @@ export type Plan = Readonly<Record<Job, boolean>>;
 
 /**
  * Inputs outside workspace projects that force a full rerun on pull requests
- * (every non-`.md` file outside `packages/` and `repos/`): root manifests and
+ * (every non-`.md` file outside `packages/` and `.repos/`): root manifests and
  * lockfile (`package.json`, `bun.lock`), build/TS/lint/format/Knip/test configs
  * (`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `knip.config.ts`,
  * `bunfig.toml`), toolchain pins & hooks (`.bun*-version`, `hk.pkl`), patches
@@ -75,6 +75,7 @@ export interface SelectionPlan {
   readonly test_prove: boolean;
   readonly test_server: boolean;
   readonly test_unit: boolean;
+  readonly typecheck_docs: boolean;
   readonly typecheck_domain: boolean;
   readonly typecheck_packages: boolean;
   readonly typecheck_server: boolean;
@@ -227,6 +228,7 @@ export const fullSelection: SelectionPlan = {
   test_prove: true,
   test_server: true,
   test_unit: true,
+  typecheck_docs: true,
   typecheck_domain: true,
   typecheck_packages: true,
   typecheck_server: true,
@@ -236,7 +238,7 @@ export const fullSelection: SelectionPlan = {
 
 /**
  * Computes fine-grained PR job & project selection from `change`. Any file
- * outside workspace projects (except prose `.md` and `repos/`) triggers a full
+ * outside workspace projects (except prose `.md` and `.repos/`) triggers a full
  * rerun (`full: true`).
  */
 export const selectionFor = (change: Change): SelectionPlan => {
@@ -275,11 +277,13 @@ export const selectionFor = (change: Change): SelectionPlan => {
     test_prove: has((name) => proveProjects.has(name)),
     test_server: affected.includes("peal-server"),
     test_unit: has((name) => !noUnitTestProjects.has(name)),
+    typecheck_docs: affected.includes("peal-docs"),
     typecheck_domain: has((name) => name.startsWith("peal-domain-")),
     typecheck_packages: has(
       (name) =>
         name !== "peal-server" &&
         name !== "peal-web" &&
+        name !== "peal-docs" &&
         !name.startsWith("peal-stacks-") &&
         !name.startsWith("peal-domain-")
     ),
@@ -682,6 +686,7 @@ const main = async (): Promise<void> => {
     `typecheck_server=${selection.typecheck_server}`,
     `typecheck_web=${selection.typecheck_web}`,
     `typecheck_stacks=${selection.typecheck_stacks}`,
+    `typecheck_docs=${selection.typecheck_docs}`,
     `typecheck_domain=${selection.typecheck_domain}`,
     `typecheck_packages=${selection.typecheck_packages}`,
     `build_docs=${selection.build_docs}`,
