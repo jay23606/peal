@@ -1,10 +1,9 @@
+import { retentionPeriods } from "peal-contract/data-processing";
 // The backups keep deleted data as long as the registry of what Peal does
 // with personal data says (peal-contract/data-processing), which the
 // privacy policy and each user's export are written from. Change one with
 // the other.
 import { describe, expect, it } from "vitest";
-import { retentionPeriods } from "peal-contract/data-processing";
-
 import { fullBackupsKept } from "../src/Docker/Postgres.ts";
 
 describe("the backups' retention", () => {

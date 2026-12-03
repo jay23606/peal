@@ -2,7 +2,6 @@ import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
 import { localState } from "alchemy/State";
 import * as Effect from "effect/Effect";
-
 import { DevServices } from "./src/Services.ts";
 import { readDevSettings } from "./src/Settings.ts";
 
@@ -28,5 +27,5 @@ export default Alchemy.Stack(
       mailpitUrl: `http://127.0.0.1:${settings.mailpit.port}`,
       stripeMockUrl: `http://127.0.0.1:${settings.stripeMock.port}`,
     };
-  })
+  }),
 );

@@ -2,7 +2,6 @@ import * as Docker from "@alchemy.run/docker";
 import { adopt } from "alchemy/AdoptPolicy";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
-
 import { type DevSettings, devContainers, devImages } from "./Settings.ts";
 
 /**
@@ -60,9 +59,7 @@ export const DevServices = (settings: DevSettings) =>
       },
       ports: [loopback(settings.postgres.port, 5432)],
       // Postgres 18 images keep PGDATA in a versioned folder below this one.
-      volumes: [
-        { hostPath: postgresData.name, containerPath: "/var/lib/postgresql" },
-      ],
+      volumes: [{ hostPath: postgresData.name, containerPath: "/var/lib/postgresql" }],
       healthcheck: {
         cmd: [
           "CMD",
@@ -94,10 +91,7 @@ export const DevServices = (settings: DevSettings) =>
         AWS_ACCESS_KEY_ID: settings.s3.accessKeyId,
         AWS_SECRET_ACCESS_KEY: settings.s3.secretAccessKey,
       },
-      ports: [
-        loopback(settings.s3.port, 8333),
-        loopback(settings.s3.filerPort, 8888),
-      ],
+      ports: [loopback(settings.s3.port, 8333), loopback(settings.s3.filerPort, 8888)],
       volumes: [{ hostPath: storageData.name, containerPath: "/data" }],
       // Healthy once the S3 gateway answers and the bucket exists.
       healthcheck: {
@@ -123,10 +117,7 @@ export const DevServices = (settings: DevSettings) =>
         // email tests.
         MP_SMTP_DISABLE_RDNS: "true",
       },
-      ports: [
-        loopback(settings.mailpit.smtpPort, 1025),
-        loopback(settings.mailpit.port, 8025),
-      ],
+      ports: [loopback(settings.mailpit.smtpPort, 1025), loopback(settings.mailpit.port, 8025)],
       volumes: [{ hostPath: mailData.name, containerPath: "/data" }],
       healthcheck: { cmd: ["CMD", "/mailpit", "readyz"], ...timing },
     });

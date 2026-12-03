@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,10 +9,17 @@ import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import type * as Redacted from "effect/Redacted";
 import { pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { caddyfile } from "./Caddyfile.ts";
-import { accessSecretsOf, alertingOf, heartbeatSecretOf, monitorConfig, statusConfig } from "./Gatus.ts";
+import {
+  accessSecretsOf,
+  alertingOf,
+  heartbeatSecretOf,
+  monitorConfig,
+  statusConfig,
+} from "./Gatus.ts";
 import { type AlertingSetting, alertingSettings, type UptimeSettings } from "./Settings.ts";
 
 const packages = fileURLToPath(new URL("../../../", import.meta.url));
@@ -22,12 +28,22 @@ const packages = fileURLToPath(new URL("../../../", import.meta.url));
 const brandFiles: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
   { from: join(packages, "peal-web/src/app/icon.svg"), to: "mark.svg" },
   { from: join(packages, "peal-web/src/app/apple-icon.png"), to: "apple-touch-icon.png" },
-  { from: join(packages, "peal-ui/node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2"), to: "geist.woff2" },
-  { from: join(packages, "peal-ui/node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2"), to: "geist-mono.woff2" },
+  {
+    from: join(packages, "peal-ui/node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2"),
+    to: "geist.woff2",
+  },
+  {
+    from: join(
+      packages,
+      "peal-ui/node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
+    ),
+    to: "geist-mono.woff2",
+  },
   { from: join(packages, "peal-ui/node_modules/geist/LICENSE.txt"), to: "geist-license.txt" },
 ];
 
-export const statusCss = readFileSync(new URL("../files/status.css", import.meta.url), "utf8");
+/** The status page's own style sheet. */
+const statusCssFile = fileURLToPath(new URL("../files/status.css", import.meta.url));
 
 /**
  * An image built on the server's engine from its Dockerfile in
@@ -41,25 +57,18 @@ const builtImage = (
   id: string,
   context: Docker.Context,
   name: "gatus" | "caddy",
-  files: ReadonlyArray<{ readonly path: string; readonly content: string | Buffer }>,
+  files: ReadonlyArray<{ readonly path: string; readonly content: string | Uint8Array }>,
 ) =>
   Effect.gen(function* () {
-    const dockerfile = pealDockerfileText(`uptime-${name}`);
+    const dockerfile = yield* pealDockerfileText(`uptime-${name}`);
     const hash = createHash("sha256").update(dockerfile);
     for (const file of files) hash.update(file.path).update("\0").update(file.content).update("\0");
     const tag = hash.digest("hex").slice(0, 16);
-    const folder = yield* Effect.sync(() => {
-      const path = join(tmpdir(), `peal-uptime-${id.toLowerCase()}-${tag}`);
-      for (const file of files) {
-        mkdirSync(join(path, file.path, ".."), { recursive: true });
-        writeFileSync(join(path, file.path), file.content);
-      }
-      // The text of its Dockerfile in peal-docker, copied into the context:
-      // with the Dockerfile outside it, a server's engine gave the image a
-      // new id though nothing had changed, rolling its service.
-      writeFileSync(join(path, "Dockerfile"), dockerfile);
-      return path;
-    });
+    const folder = join(tmpdir(), `peal-uptime-${id.toLowerCase()}-${tag}`);
+    // The text of its Dockerfile in peal-docker, copied into the context:
+    // with the Dockerfile outside it, a server's engine gave the image a
+    // new id though nothing had changed, rolling its service.
+    yield* writtenContext(folder, files, dockerfile);
     return yield* Docker.Image(id, {
       context,
       name: `peal-uptime-${id.toLowerCase().replace(/image$/, "")}`,
@@ -67,6 +76,32 @@ const builtImage = (
       build: { context: folder, dockerfile: join(folder, "Dockerfile") },
     });
   });
+
+/** Writes an image's build context: its files, then its Dockerfile. */
+const writtenContext = Effect.fn("writtenContext")(function* (
+  folder: string,
+  files: ReadonlyArray<{ readonly path: string; readonly content: string | Uint8Array }>,
+  dockerfile: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  for (const file of files) {
+    yield* fs.makeDirectory(join(folder, file.path, ".."), { recursive: true });
+    yield* typeof file.content === "string"
+      ? fs.writeFileString(join(folder, file.path), file.content)
+      : fs.writeFile(join(folder, file.path), file.content);
+  }
+  yield* fs.writeFileString(join(folder, "Dockerfile"), dockerfile);
+}, Effect.orDie);
+
+/** The status page's style sheet, and its mark, icon and fonts, as the images take them. */
+const repositoryFiles = Effect.fn("repositoryFiles")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const css = yield* fs.readFileString(statusCssFile);
+  const brand = yield* Effect.forEach(brandFiles, (file) =>
+    fs.readFile(file.from).pipe(Effect.map((content) => ({ path: `brand/${file.to}`, content }))),
+  );
+  return { css, brand };
+}, Effect.orDie);
 
 /** What every container shares: a read-only root, no capability, no new privilege, rotated logs. */
 const hardened = {
@@ -86,7 +121,10 @@ export interface UptimeInputs {
   readonly host: Input<string>;
   /** Each environment's uptime service token, for the environments behind Access. */
   readonly accessTokens: Readonly<
-    Record<string, { readonly clientId: Input<string>; readonly clientSecret: Input<Redacted.Redacted<string>> }>
+    Record<
+      string,
+      { readonly clientId: Input<string>; readonly clientSecret: Input<Redacted.Redacted<string>> }
+    >
   >;
 }
 
@@ -98,6 +136,7 @@ export interface UptimeInputs {
  */
 export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
   Effect.gen(function* () {
+    const { css, brand } = yield* repositoryFiles();
     const context = yield* Docker.Context("Server", {
       name: "peal-uptime",
       docker: Output.interpolate`host=${inputs.host}`,
@@ -110,7 +149,10 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
       const value = yield* Config.option(Config.Redacted(name));
       if (value._tag === "Some") alertingValues[name] = value.value;
     }
-    const alerting = alertingOf(settings, new Set(Object.keys(alertingValues) as Array<AlertingSetting>));
+    const alerting = alertingOf(
+      settings,
+      new Set(Object.keys(alertingValues) as Array<AlertingSetting>),
+    );
 
     // Each heartbeat's token, generated once and kept in the stack's
     // encrypted state; the environment's alerting is given it.
@@ -129,7 +171,9 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
       if (access !== undefined) {
         const token = inputs.accessTokens[environment.name];
         if (token === undefined) {
-          return yield* Effect.die(new Error(`${environment.name} is behind Access, and its uptime token is not known.`));
+          return yield* Effect.die(
+            new Error(`${environment.name} is behind Access, and its uptime token is not known.`),
+          );
         }
         monitorEnvironment[access.id] = token.clientId;
         monitorEnvironment[access.secret] = token.clientSecret;
@@ -140,21 +184,27 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
     const on = (alias: string) => [{ name: network.name, aliases: [alias] }];
 
     const gatusFiles = (config: string) => [{ path: "config.yaml", content: config }];
-    const monitorImage = yield* builtImage("MonitorImage", context, "gatus", gatusFiles(monitorConfig(settings, alerting)));
-    const statusImage = yield* builtImage("StatusImage", context, "gatus", gatusFiles(statusConfig(settings, statusCss)));
-    const caddyImage = yield* builtImage(
-      "CaddyImage",
+    const monitorImage = yield* builtImage(
+      "MonitorImage",
       context,
-      "caddy",
-      [
-        { path: "Caddyfile", content: caddyfile(settings) },
-        ...brandFiles.map((file) => ({ path: `brand/${file.to}`, content: readFileSync(file.from) })),
-      ],
+      "gatus",
+      gatusFiles(monitorConfig(settings, alerting)),
     );
+    const statusImage = yield* builtImage(
+      "StatusImage",
+      context,
+      "gatus",
+      gatusFiles(statusConfig(settings, css)),
+    );
+    const caddyImage = yield* builtImage("CaddyImage", context, "caddy", [
+      { path: "Caddyfile", content: caddyfile(settings) },
+      ...brand,
+    ]);
 
-    const monitorData = yield* Docker.Volume("MonitorData", { context, name: "peal-uptime-monitor" }).pipe(
-      RemovalPolicy.retain(),
-    );
+    const monitorData = yield* Docker.Volume("MonitorData", {
+      context,
+      name: "peal-uptime-monitor",
+    }).pipe(RemovalPolicy.retain());
     // Each container takes its image by its tag (content-addressed above):
     // given the image resource, it would be made again on every deploy.
     const monitor = yield* Docker.Container("Monitor", {
@@ -184,10 +234,14 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
 
     // The certificates, kept across deploys: Let's Encrypt limits how many
     // a name gets a week.
-    const caddyData = yield* Docker.Volume("CaddyData", { context, name: "peal-uptime-caddy-data" }).pipe(
-      RemovalPolicy.retain(),
-    );
-    const caddyConfig = yield* Docker.Volume("CaddyConfig", { context, name: "peal-uptime-caddy-config" });
+    const caddyData = yield* Docker.Volume("CaddyData", {
+      context,
+      name: "peal-uptime-caddy-data",
+    }).pipe(RemovalPolicy.retain());
+    const caddyConfig = yield* Docker.Volume("CaddyConfig", {
+      context,
+      name: "peal-uptime-caddy-config",
+    });
     yield* Docker.Container("Caddy", {
       ...hardened,
       context,

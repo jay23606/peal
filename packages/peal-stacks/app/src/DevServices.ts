@@ -1,9 +1,9 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { Engine } from "peal-server/Docker/Engine";
+import { MemoryBudget, dockerMemory } from "peal-server/Docker/Memory";
 import { Network } from "peal-server/Docker/Postgres";
 import { devServices, Settings } from "peal-server/Docker/Settings";
-import { MemoryBudget, dockerMemory } from "peal-server/Docker/Memory";
 import { devImages } from "peal-stacks-dev/Settings";
 
 /**
@@ -22,7 +22,12 @@ const hardened = {
 };
 
 /** A health check's timing, as the development stack has it (`packages/peal-stacks/dev`). */
-const timing = { interval: "10 seconds", timeout: "5 seconds", retries: 5, startPeriod: "60 seconds" } as const;
+const timing = {
+  interval: "10 seconds",
+  timeout: "5 seconds",
+  retries: 5,
+  startPeriod: "60 seconds",
+} as const;
 
 /**
  * Ports on this machine's loopback only, each picked by Docker, so two
@@ -106,7 +111,9 @@ export const DevServices = Effect.gen(function* () {
     // On the stage's own port: the URLs the server signs name it
     // (`PEAL_S3_PUBLIC_ENDPOINT`), so it is known before the deploy.
     ports: [
-      settings.storagePort === undefined ? loopback(8333) : { external: `127.0.0.1:${settings.storagePort}`, internal: 8333 },
+      settings.storagePort === undefined
+        ? loopback(8333)
+        : { external: `127.0.0.1:${settings.storagePort}`, internal: 8333 },
     ],
     // Healthy once the S3 gateway answers and the bucket exists.
     healthcheck: {

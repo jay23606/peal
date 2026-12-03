@@ -66,10 +66,7 @@ export const readDevSettings = Effect.gen(function* () {
       filerPort: yield* port("PEAL_SEAWEEDFS_FILER_PORT", 18_888),
       bucket: yield* text("PEAL_S3_BUCKET", "peal-media"),
       accessKeyId: yield* text("PEAL_S3_ACCESS_KEY_ID", "peal"),
-      secretAccessKey: yield* text(
-        "PEAL_S3_SECRET_ACCESS_KEY",
-        "peal-development-secret"
-      ),
+      secretAccessKey: yield* text("PEAL_S3_SECRET_ACCESS_KEY", "peal-development-secret"),
     },
     mailpit: {
       smtpPort: yield* port("PEAL_SMTP_PORT", 11_025),

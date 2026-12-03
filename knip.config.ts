@@ -31,6 +31,10 @@ const config: KnipConfig = {
       // and peal-skills, which has no package.json of its own.
       entry: [
         "scripts/*.ts",
+        // The lint and format of the packages built on Alchemy, which
+        // scripts/lint-effect.ts passes to oxlint and oxfmt by name.
+        "oxlint.effect.config.ts",
+        "oxfmt.effect.config.ts",
         "packages/peal-skills/oxlint.config.ts",
         "packages/peal-skills/test/*.test.ts",
       ],
@@ -39,7 +43,14 @@ const config: KnipConfig = {
       // Effect's language service: `effect-tsgo patch` (scripts/patch-typescript.ts)
       // patches TypeScript with it, and tsconfig.base.json names it as a
       // plugin, `@effect/language-service`.
-      ignoreDependencies: ["@effect/tsgo", "@effect/language-service"],
+      // Alchemy's CLI, which every stack runs: launched by Bun (`bun nx`,
+      // `bunx`), it runs under Bun and loads its platform from this peer.
+      // Peal's own code runs on `@effect/platform-node`.
+      ignoreDependencies: [
+        "@effect/tsgo",
+        "@effect/language-service",
+        "@effect/platform-bun",
+      ],
     },
     "packages/peal-blog": {
       // `node server/serve.ts` starts the production build, EmDash loads
@@ -76,12 +87,6 @@ const config: KnipConfig = {
       // The Release workflow runs n8n's scanner from node_modules/.bin, and
       // n8n-workflow's declarations import `express`, whose types they need.
       ignoreDependencies: ["@n8n/scan-community-package", "@types/express"],
-    },
-    "packages/peal-n8n-e2e": {
-      // `@distilled.cloud/n8n` is awaited: no build of distilled's main
-      // serves it yet, and scripts/upstream-builds.ts adds it to
-      // package.json once one does. Remove this then.
-      ignoreIssues: { "src/n8n.ts": ["unlisted"] },
     },
     "packages/peal-sdk": {
       // The declarations build.ts writes, which import the sources by
