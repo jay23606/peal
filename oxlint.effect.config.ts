@@ -56,9 +56,18 @@ const replaced: readonly (readonly [
     ["node:child_process", "child_process"],
     "Use ChildProcess from effect/process.",
   ],
+  [
+    ["@distilled.cloud/gcp"],
+    "Import @distilled.cloud/gcp/<service> by subpath, never the package root.",
+  ],
 ];
 
 const replacedScopes = [
+  {
+    group: ["**/.repos/**", ".repos/**"],
+    message:
+      "Vendored repositories under .repos/ are read-only reference material; import from package dependencies.",
+  },
   {
     group: ["@aws-sdk/*"],
     message:
@@ -431,6 +440,163 @@ export default defineConfig({
       // Better Auth reads its database through a pg Pool of its own.
       files: ["packages/peal-server/src/Auth/AuthDatabase.ts"],
       rules: { "no-restricted-imports": "off" },
+    },
+    {
+      // Outbound requests to external platforms, blogs, and webhooks go through
+      // PublicHttp (SSRF guard, TLS, streaming), never raw FetchHttpClient.
+      files: [
+        "packages/peal-server/src/Platforms/**",
+        "packages/peal-server/src/Webhooks/**",
+        "packages/peal-server/src/Publishing/**",
+        "packages/peal-server/src/Blogs/**",
+      ],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...effectFirstPaths,
+              {
+                name: "effect/http/FetchHttpClient",
+                message:
+                  "Use PublicHttp (SSRF-guarded outbound client) instead of FetchHttpClient.",
+              },
+            ],
+            patterns: replacedScopes,
+          },
+        ],
+      },
+    },
+    {
+      // CLI source (except the native bin.ts entry) and domain models must run
+      // under Node.js as well as Bun, so Bun globals stay out.
+      files: ["packages/peal-cli/src/**", "packages/peal-domain/*/src/**"],
+      excludeFiles: ["packages/peal-cli/src/bin.ts"],
+      rules: {
+        "no-restricted-globals": [
+          "error",
+          {
+            name: "Bun",
+            message:
+              "Do not use Bun globals in Node-compatible CLI or domain source.",
+          },
+        ],
+      },
+    },
+    {
+      // Shotstack PolyForm Shield license forbids VideoExporter and internal imports.
+      files: ["packages/peal-web/src/**"],
+      excludeFiles: ["packages/peal-web/src/server.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...effectFirstPaths,
+              {
+                name: "@shotstack/shotstack-studio",
+                importNames: ["VideoExporter"],
+                message:
+                  "VideoExporter is prohibited under the Shotstack PolyForm Shield license.",
+              },
+              {
+                name: "@shotstack/shotstack-studio/internal",
+                message: "Do not import Shotstack internal entrypoints.",
+              },
+            ],
+            patterns: replacedScopes,
+          },
+        ],
+      },
+    },
+    {
+      // AccessVault seals invitation addresses and is restricted to Access, Notifications, and PealLive.
+      files: ["packages/peal-server/src/**"],
+      excludeFiles: [
+        "packages/peal-server/src/Access/**",
+        "packages/peal-server/src/Notifications/**",
+        "packages/peal-server/src/PealLive.ts",
+        "packages/peal-server/src/Auth/AuthDatabase.ts",
+        "packages/peal-server/src/Platforms/**",
+        "packages/peal-server/src/Webhooks/**",
+        "packages/peal-server/src/Publishing/**",
+        "packages/peal-server/src/Blogs/**",
+      ],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: effectFirstPaths,
+            patterns: [
+              ...replacedScopes,
+              {
+                group: ["**/AccessVault*", "**/Access/AccessVault*"],
+                message:
+                  "AccessVault is restricted to Access, Notifications, and PealLive wiring.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // WebhookVault and Webhooks/Issue seal webhook signing secrets and are restricted to Webhooks, Public/WebhooksGroupLive, Jobs, and PealLive.
+      files: ["packages/peal-server/src/**"],
+      excludeFiles: [
+        "packages/peal-server/src/Webhooks/**",
+        "packages/peal-server/src/Public/WebhooksGroupLive.ts",
+        "packages/peal-server/src/Jobs.ts",
+        "packages/peal-server/src/PealLive.ts",
+        "packages/peal-server/src/Auth/AuthDatabase.ts",
+        "packages/peal-server/src/Platforms/**",
+        "packages/peal-server/src/Publishing/**",
+        "packages/peal-server/src/Blogs/**",
+      ],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: effectFirstPaths,
+            patterns: [
+              ...replacedScopes,
+              {
+                group: [
+                  "**/WebhookVault*",
+                  "**/Webhooks/WebhookVault*",
+                  "**/Webhooks/Issue*",
+                ],
+                message:
+                  "WebhookVault and Webhooks/Issue are restricted to Webhooks, Public/WebhooksGroupLive, Jobs, and PealLive.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // Stack providers wrap distilled SDKs rather than making ad-hoc raw HttpClient requests.
+      files: ["packages/peal-stacks/providers/src/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...effectFirstPaths,
+              {
+                name: "effect/unstable/http",
+                message:
+                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
+              },
+              {
+                name: "effect/http/HttpClient",
+                message:
+                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
+              },
+            ],
+            patterns: replacedScopes,
+          },
+        ],
+      },
     },
   ],
 });

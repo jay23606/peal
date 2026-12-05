@@ -5,7 +5,7 @@
 // the API answers, every MCP tool it names is one the server offers
 // (peal-mcp/out/tools.json), and the three manifests say the same.
 import { describe, expect, it } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
@@ -256,6 +256,53 @@ describe("the peal skill", () => {
         tools.has(tool) || tool.includes("*") ? [] : [`${file}: ${tool}`]
       )
     ).toEqual([]);
+  });
+
+  it("keeps skills/peal/SKILL.md concise (<= 500 lines) and includes a LICENSE in every skill folder", () => {
+    const skillText =
+      texts.find(({ file }) => file.endsWith("SKILL.md"))?.text ?? "";
+
+    expect(skillText.split("\n").length).toBeLessThanOrEqual(500);
+
+    const skillDirs = readdirSync(path.join(root, "skills"), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+
+    expect(skillDirs.length).toBeGreaterThan(0);
+
+    for (const dir of skillDirs) {
+      expect(
+        existsSync(path.join(root, "skills", dir, "LICENSE")),
+        `Missing LICENSE in skills/${dir}`
+      ).toBe(true);
+    }
+  });
+
+  it("ships a valid PNG icon under skills/*/assets/icon.png (<=512 KB, <=2048px) unreferenced in manifests", () => {
+    const iconPath = path.join(root, "skills", "peal", "assets", "icon.png");
+    const bytes = readFileSync(iconPath);
+
+    // PNG signature: 89 50 4E 47 0D 0A 1A 0A, IHDR width/height at offsets 16..24.
+    expect([...bytes.subarray(0, 8)]).toStrictEqual([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    expect(bytes.byteLength).toBeLessThanOrEqual(512 * 1024);
+    const width = bytes.readUInt32BE(16);
+    const height = bytes.readUInt32BE(20);
+    expect(width).toBeGreaterThan(0);
+    expect(width).toBeLessThanOrEqual(2048);
+    expect(height).toBeGreaterThan(0);
+    expect(height).toBeLessThanOrEqual(2048);
+
+    for (const manifestPath of [
+      path.join(root, "plugin.json"),
+      path.join(root, ".claude-plugin", "plugin.json"),
+      path.join(root, ".cursor-plugin", "plugin.json"),
+    ]) {
+      expect(read(manifestPath)).not.toContain("icon.png");
+    }
   });
 });
 

@@ -4,7 +4,7 @@ How Peal's own servers run: production and the sandbox behind Cloudflare,
 their releases, backups and alerts, and the uptime monitor that watches
 them from outside. Self-hosters need none of it: they deploy the App
 stack to their own Docker swarm (the docs' self-hosting pages). Every
-piece is an Alchemy stack in this folder, each with its guide; nothing
+piece is an Alchemy stack in this folder; nothing
 changes a server but a stack's deploy, after its plan.
 
 ## Servers
@@ -17,22 +17,22 @@ changes a server but a stack's deploy, after its plan.
 Production is a dedicated server, the sandbox a cloud server, both in
 Europe, on Ubuntu LTS, with security updates every day, an admin account
 that signs in with a key, and a firewall that refuses every connection it
-does not need. The Servers stack configures both
-([`servers/AGENTS.md`](servers/AGENTS.md)). Each is reached only through
+does not need. The Servers stack (`packages/peal-stacks/servers`) configures
+both. Each is reached only through
 Cloudflare Tunnels it dials out to, SSH included, and Cloudflare Access
 guards SSH, the admin and the whole sandbox (the Environment stack).
 
 Secrets a stack makes stay in its encrypted state, with a copy in the
 owner's Proton Pass vault where losing the state would lose data;
 credentials outside services issue come from Proton Pass through Varlock,
-from each stack's `.env.<stage>` of references ([`AGENTS.md`](AGENTS.md)).
+from each stack's `.env.<stage>` of references.
 
 ## Releases
 
 A production deploy is the release: `app/scripts/production.sh` builds the
 images of one commit on the operator's machine, sends them to the server
 over SSH, deploys, then publishes the GitHub release and the changelog's
-posts ([`app/AGENTS.md`](app/AGENTS.md), "The release"). The server
+posts. The server
 applies its migrations before it listens. The sandbox gets a commit
 first. To roll one back, deploy the commit before it: migrations do not
 run backwards, so each one keeps the commit before it working.
@@ -73,10 +73,10 @@ Cloudflare, a tunnel or a server is down:
 | Each host name        | Its certificate is valid for two more weeks, and it resolves through Quad9 |
 
 A redirect fails a check. The sandbox, behind Cloudflare Access, is
-checked with a service token that Access lets in. It runs on the
-sandbox's server, so an outage of that server silences it
-([`uptime/AGENTS.md`](uptime/AGENTS.md), "What it can no longer tell
-apart").
+checked with a service token that Access lets in. An external Cloudflare
+Worker canary (`CanaryWorker.ts` in `peal-stacks/uptime`) probes
+production and the Gatus status page every 5 minutes as a dead-man's
+switch so a sandbox outage cannot silence alerts.
 
 The same dashboard is Peal's public status page, at
 [status.peal.social](https://status.peal.social): read-only, it shows
