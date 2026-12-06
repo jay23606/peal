@@ -422,6 +422,7 @@ export const hostPeal = <RP = never, RS = never>(
 
   // The social accounts' tokens, one vault for their renewals, the gate's calls and the ads' connections.
   const vault = TokenVaultLive.pipe(Layer.provide(shared));
+  const oauthApps = OAuthAppsStoreLive.pipe(Layer.provide(shared));
   // What the social accounts tell the models hosted after them (webhooks, notifications, the inbox,
   // analytics): handed its implementation once those are up (`fills` below).
   const socialAccountsTelling = announcingSlot(SocialAccountsAnnouncements, "SocialAccounts");
@@ -434,7 +435,7 @@ export const hostPeal = <RP = never, RS = never>(
     Layer.provide(
       Layer.mergeAll(
         SocialAccountsAllowanceLive.pipe(Layer.provide(billingClient)),
-        TokensLive.pipe(Layer.provide(vault)),
+        TokensLive.pipe(Layer.provide(Layer.mergeAll(vault, oauthApps))),
         socialAccountsTelling.port,
       ),
     ),
@@ -485,7 +486,14 @@ export const hostPeal = <RP = never, RS = never>(
   const analyticsHost = hostAnalytics(
     shared,
     session,
-    Layer.mergeAll(billingClient, socialAccountsClient, vault, analyticsAnnouncements, shared),
+    Layer.mergeAll(
+      billingClient,
+      socialAccountsClient,
+      vault,
+      oauthApps,
+      analyticsAnnouncements,
+      shared,
+    ),
   );
 
   // The inbox: comments, reviews, mentions and messages, through the social accounts' gate.
@@ -500,6 +508,7 @@ export const hostPeal = <RP = never, RS = never>(
         socialAccountsClient,
         accessReads,
         vault,
+        oauthApps,
         inboxAnnouncements,
       ),
     ),
@@ -521,7 +530,7 @@ export const hostPeal = <RP = never, RS = never>(
   );
   // The platforms, through the social accounts' gate, for posts, their changes and their follow-ups.
   const platformCalls = PlatformCallsLive.pipe(
-    Layer.provide(Layer.mergeAll(socialAccountsClient, vault)),
+    Layer.provide(Layer.mergeAll(socialAccountsClient, vault, oauthApps)),
     Layer.provide(shared),
   );
   // What publishing tells the other models of a post's rounds.
@@ -606,6 +615,7 @@ export const hostPeal = <RP = never, RS = never>(
       mediaClient,
       accessReads,
       vault,
+      oauthApps,
       BlogsAnnouncementsLive.pipe(Layer.provide(webhooksClient)),
     ),
     member,
@@ -721,7 +731,6 @@ export const hostPeal = <RP = never, RS = never>(
     automationsEvents.fill(automationsHost.bridge),
   );
 
-  const oauthApps = OAuthAppsStoreLive.pipe(Layer.provide(shared));
   const connectFlow = ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault, oauthApps)));
   const externalSync = ExternalSyncLive.pipe(
     Layer.provide(
