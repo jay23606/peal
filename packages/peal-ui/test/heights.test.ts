@@ -3,7 +3,7 @@
 // a field, and a select sit on one line in a toolbar or a form.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { buttonClasses, inputClasses } from "../src/effect/primitives.ts";
 import { controlHeightsPx } from "../src/lib/design-tokens.ts";
 

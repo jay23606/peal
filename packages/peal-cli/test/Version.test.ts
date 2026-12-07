@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
+import { expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import { expect, it } from "vitest";
 import { version } from "../src/Version.ts";
 
 // `peal --version` prints the version a release tags (`peal-cli-v<version>`),

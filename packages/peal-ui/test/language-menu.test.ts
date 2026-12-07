@@ -1,9 +1,9 @@
+import { describe, expect, it } from "@effect/vitest";
 // The Effect UI footer language selector as the server renders it: every
 // language is rendered as a crawlable link with hreflang, lang, and
 // aria-current on the active locale.
 import { Effect } from "effect";
 import { HtmlServer } from "effect/ui/html";
-import { describe, expect, it } from "vitest";
 import { SiteFooterIsland } from "../src/effect/island-footer.ts";
 
 const renderFooter = async () => {

@@ -5,7 +5,7 @@
 // modes), and radius is verified automatically.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { designTokens } from "../src/lib/design-tokens.ts";
 
 const primitivesSource = readFileSync(

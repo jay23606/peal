@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { exportUrl } from "#analytics/atoms.ts";
 import { fileNameOf } from "#analytics/export-download.ts";
 

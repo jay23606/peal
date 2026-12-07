@@ -1,8 +1,8 @@
+import { describe, expect, it } from "@effect/vitest";
 // The Effect UI header as the server renders it: brand link, navigation items,
 // theme toggle, and accessible mobile menu trigger with zero React.
 import { Effect } from "effect";
 import { HtmlServer } from "effect/ui/html";
-import { describe, expect, it } from "vitest";
 import { SiteHeaderIsland } from "../src/effect/island-header.ts";
 import type { SiteHeaderProps } from "../src/effect/site-types.ts";
 

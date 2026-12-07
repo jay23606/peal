@@ -1,9 +1,9 @@
+import { describe, expect, it } from "@effect/vitest";
 // The Effect UI CodeBlockIsland as the server renders it: language switcher
 // tabs, copy button, highlighted lines, and optional response pane with zero
 // React.
 import { Effect } from "effect";
 import { HtmlServer } from "effect/ui/html";
-import { describe, expect, it } from "vitest";
 import { CodeBlockIsland } from "../src/effect/island-code-block.ts";
 import type { CodeBlockContent } from "../src/effect/site-types.ts";
 import { encodeHighlighted } from "../src/lib/highlighted-code.ts";
